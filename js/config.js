@@ -11,6 +11,6 @@ window.GEO_CONFIG = {
     appId: "1:178179424620:web:7e5e2d054c09dc00cdb349",
   },
   // Премиум сұрағанда оқушы жазатын байланыс (мысалы, WhatsApp сілтемесі). Бос болса, батырма көрсетілмейді.
-  contact: "",
+  contact: "https://wa.me/77071997014?text=" + encodeURIComponent("Сәлеметсіз бе! GEO tanu сайтында премиум алғым келеді."),
   emailDomain: "phone.geotanu.app",
 };
