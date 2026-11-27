@@ -5,6 +5,7 @@
   const TOPICS = window.GEO_TOPICS || [];
   const MOCKS = window.GEO_MOCKS || [];
   const MAPS = window.GEO_MAPS || [];
+  const MINI = window.GEO_MINI || [];
   const L = "ABCDEFGH";
   const STORE = "geotanu_v1";
   const $app = document.getElementById("app");
@@ -16,15 +17,19 @@
     return test;
   }
   TOPICS.forEach(t => t.tests.forEach(prep));
+  MINI.forEach(t => t.tasks.forEach(prep));
   MOCKS.forEach(prep);
   const QBYID = {};
   TOPICS.forEach(t => t.tests.forEach(x => x.questions.forEach(q => (QBYID[q.id] = q))));
   MOCKS.forEach(x => x.questions.forEach(q => (QBYID[q.id] = q)));
+  MINI.forEach(t => t.tasks.forEach(x => x.questions.forEach(q => (QBYID[q.id] = q))));
 
   const findTopic = id => TOPICS.find(t => t.id === id);
   const findTopicTest = id => { for (const t of TOPICS) { const x = t.tests.find(x => x.id === id); if (x) return x; } };
   const findMock = id => MOCKS.find(x => x.id === id);
   const findMap = id => MAPS.find(x => x.id === id);
+  const findMini = id => MINI.find(t => t.id === id);
+  const findMiniTask = id => { for (const t of MINI) { const x = t.tasks.find(x => x.id === id); if (x) return [t, x]; } return []; };
 
   // ---------- Сақтау ----------
   function load() {
@@ -66,14 +71,14 @@
   }
   function badge(id) {
     const b = bestResult(id);
-    if (!b) return `<span class="chip">Тапсырылмаған</span>`;
+    if (!b) return `<span class="chip none">Тапсырылмаған</span>`;
     const p = pct(b.score, b.max);
     return `<span class="chip ${p >= 80 ? "ok" : p >= 50 ? "mid" : "bad"}">Үздік: ${b.score}/${b.max}</span>`;
   }
   const logo = `<a class="logo" href="#/"><span class="logo-mark">GEO</span><span class="logo-word">tanu</span></a>`;
   function shell(inner, back) {
     return `<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
-      <nav class="nav"><a href="#/topics">Тақырыптар</a><a href="#/mocks">Айлық тесттер</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a></nav></header>
+      <nav class="nav"><a href="#/topics">Тақырыптар</a><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a></nav></header>
       <main class="wrap">${inner}</main>`;
   }
   const h1 = (a, b) => `<h1 class="title">${a} <em>${b || ""}</em></h1>`;
@@ -92,6 +97,7 @@
       <section class="grid4">
         <a class="tile" href="#/topics"><span class="tile-ic">📚</span><b>Тақырыптық тест</b><small>${TOPICS.length} тақырып</small></a>
         <a class="tile" href="#/mocks"><span class="tile-ic">📝</span><b>Айлық тесттер</b><small>${MOCKS.length} нұсқа · ҰБТ форматы</small></a>
+        <a class="tile" href="#/mini"><span class="tile-ic">🧩</span><b>Мини тапсырмалар</b><small>${MINI.length} тақырып · ${MINI.reduce((s, t) => s + t.tasks.length, 0)} тапсырма</small></a>
         <a class="tile" href="#/maps"><span class="tile-ic">🗺️</span><b>Картамен жұмыс</b><small>${MAPS.length} карта</small></a>
         <a class="tile" href="#/mistakes"><span class="tile-ic">🎯</span><b>Қатемен жұмыс</b><small>${mist} сұрақ</small></a>
       </section>
@@ -158,6 +164,25 @@
       : `<div class="card"><p>Әзірге нәтиже жоқ.</p></div>`}`, "#/");
   }
 
+  function viewMinis() {
+    return shell(`${h1("Мини", "тапсырмалар")}
+      <p class="muted">Тақырып бойынша қысқа тапсырмалар: сәйкестендіру, шындық/жалған, бір және бірнеше жауап. Бірден тексеріледі.</p>
+      <div class="list">${MINI.map(t => {
+        const done = t.tasks.filter(x => bestResult(x.id)).length;
+        return `<a class="row" href="#/mini/${t.id}"><span class="row-ic">${t.icon || "🧩"}</span>
+          <span class="row-main"><b>${esc(t.title)}</b><small>${t.week ? esc(t.week) + " · " : ""}${done}/${t.tasks.length} тапсырма орындалды</small></span><span class="row-go">›</span></a>`; }).join("")}
+      </div>`, "#/");
+  }
+
+  function viewMini(id) {
+    const t = findMini(id); if (!t) return viewNotFound();
+    return shell(`${h1(esc(t.title))}${t.week ? `<p class="muted">${esc(t.week)}</p>` : ""}
+      <div class="list">${t.tasks.map((x, i) => `
+        <a class="row" href="#/test/mini/${x.id}"><span class="q-no">${i + 1}</span><span class="row-main"><b>${esc(x.title)}</b>
+          <small>${plural(x.questions.length, "сұрақ")} · ${x.questions.reduce((s, q) => s + maxPoints(q), 0)} балл</small></span>${badge(x.id)}<span class="row-go">›</span></a>`).join("")}
+      </div>`, "#/mini");
+  }
+
   function viewMaps() {
     return shell(`${h1("Картамен", "жұмыс")}
       <div class="list">${MAPS.map(m => `
@@ -174,6 +199,7 @@
   function startRun(kind, id, minutes) {
     let src, title, back;
     if (kind === "topic") { src = findTopicTest(id); back = "#/topics"; if (src) { const t = TOPICS.find(t => t.tests.includes(src)); back = `#/topic/${t.id}`; title = `${t.title} — ${src.title}`; } }
+    else if (kind === "mini") { const [t, x] = findMiniTask(id); src = x; if (x) { back = `#/mini/${t.id}`; title = `${t.title} — ${x.title}`; } }
     else if (kind === "mock") { src = findMock(id); back = "#/mocks"; title = src && src.title; }
     else if (kind === "mistakes") {
       const qs = Object.keys(db.mistakes).map(k => QBYID[k]).filter(Boolean);
@@ -220,13 +246,14 @@
     const img = q.img ? [].concat(q.img).map(s => `<img class="q-img" src="${s}" alt="" loading="lazy">`).join("") : "";
     let body = "";
     if (q.type === "match") {
-      body = `<ol class="mo-list">${q.options.map((o, j) => `<li><b>${L[j]}</b> ${o}</li>`).join("")}</ol>
-        <div class="match">${q.items.map((it, k) => {
+      const lab = j => (q.tf ? esc(q.options[j]) : L[j]);
+      body = `${q.tf ? "" : `<ol class="mo-list">${q.options.map((o, j) => `<li><b>${L[j]}</b> ${o}</li>`).join("")}</ol>`}
+        <div class="match ${q.tf ? "tf" : ""}">${q.items.map((it, k) => {
           const sel = a ? a[k] : null;
           return `<div class="mi"><span class="mi-text">${k + 1}. ${it.text}</span><span class="mi-opts">${q.options.map((_, j) => {
             let cls = sel === j ? "on" : "";
             if (review) cls += j === it.answer ? " right" : sel === j ? " wrong" : "";
-            return `<button class="${cls}" ${review ? "disabled" : ""} data-act="pick-match" data-k="${k}" data-j="${j}">${L[j]}</button>`;
+            return `<button class="${cls}" ${review ? "disabled" : ""} data-act="pick-match" data-k="${k}" data-j="${j}">${lab(j)}</button>`;
           }).join("")}</span></div>`; }).join("")}</div>`;
     } else {
       const multi = q.type === "multi", sel = a || [];
@@ -237,7 +264,7 @@
       }).join("")}</div>`;
     }
     const pts = review ? `<span class="chip ${scorePoints(q, a) === maxPoints(q) ? "ok" : scorePoints(q, a) ? "mid" : "bad"}">${scorePoints(q, a)}/${maxPoints(q)} балл</span>` : "";
-    return `<article class="q-card"><div class="q-head"><span class="q-no">${i + 1}</span><span class="muted">${typeName[q.type] || ""}</span>${pts}</div>
+    return `<article class="q-card"><div class="q-head"><span class="q-no">${i + 1}</span><span class="muted">${q.tf ? "Шындық / жалған" : typeName[q.type] || ""}</span>${pts}</div>
       ${ctx}<div class="q-text">${q.q}</div>${img}${body}</article>`;
   }
 
@@ -308,6 +335,7 @@
         : p0 === "topics" ? viewTopics() : p0 === "topic" ? viewTopic(p1)
         : p0 === "mocks" ? viewMocks() : p0 === "start" ? viewStart(p1)
         : p0 === "mistakes" ? viewMistakes() : p0 === "progress" ? viewProgress()
+        : p0 === "mini" ? (p1 ? viewMini(p1) : viewMinis())
         : p0 === "maps" ? viewMaps() : p0 === "map" ? viewMap(p1)
         : p0 === "result" ? viewResult() : viewNotFound();
     }

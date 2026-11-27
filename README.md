@@ -8,6 +8,7 @@
 |---|---|---|
 | Тақырыптық тесттер | `#/topics` → `#/topic/<id>` | `js/data/topics.js` |
 | ҰБТ сынамасы (таймер 30/60/80 мин немесе уақытсыз) | `#/mocks` → `#/start/<id>` | `js/data/mocks.js` |
+| Мини тапсырмалар | `#/mini` → `#/mini/<тақырып>` → `#/test/mini/<id>` | `js/data/mini.js` |
 | Картамен жұмыс | `#/maps` → `#/map/<id>` | `js/data/maps.js` + `img/maps/` |
 | Қатемен жұмыс | `#/mistakes` | қате сұрақтар автоматты жиналады |
 | Нәтижелер тарихы | `#/progress` | — |
@@ -19,6 +20,7 @@
   options: ["A", "B", "C", "D"], correct: [1],       // индекстер 0-ден
   context: "…", contextTitle: "…",                    // context түрі
   items: [{ text: "Африка", answer: 0 }],             // match түрі: answer — options индексі
+  tf: true,                                           // match + options ["Шындық","Жалған"] → шындық/жалған
   img: "img/tests/<testId>/q5.png" }                   // міндетті емес
 ```
 `id` автоматты: `<testId>-q<N>`. Шығарылған тесттің сұрақ ретін өзгертпе — қатемен жұмыс id арқылы байланысқан.

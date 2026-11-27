@@ -49,6 +49,7 @@ async function finish(p) {
     topics: window.GEO_TOPICS.map(t => t.tests.map(x => ({ id: x.id, qs: x.questions }))).flat(),
     mocks: window.GEO_MOCKS.map(x => ({ id: x.id, qs: x.questions })),
     maps: window.GEO_MAPS.map(m => ({ id: m.id, zones: m.zones })),
+    minis: (window.GEO_MINI || []).flatMap(t => t.tasks.map(x => ({ id: x.id, qs: x.questions }))),
   }));
   const max = qs => qs.reduce((s, q) => s + (q.type === 'multi' ? 2 : q.type === 'match' ? q.items.length : 1), 0);
 
@@ -62,6 +63,10 @@ async function finish(p) {
   for (const t of data.topics) {
     const r = await runTest(`#/test/topic/${t.id}`, t.qs, true);
     console.log('topic', t.id, r); check(r === `${max(t.qs)}/${max(t.qs)}`, `topic ${t.id}: ${r}`);
+  }
+  for (const t of data.minis) {
+    const r = await runTest(`#/test/mini/${t.id}`, t.qs, true);
+    console.log('mini', t.id, r); check(r === `${max(t.qs)}/${max(t.qs)}`, `mini ${t.id}: ${r}`);
   }
   for (const m of data.mocks) {
     await p.goto(BASE + `#/start/${m.id}`); await p.click('a[href$="/30"]'); await p.waitForSelector('#timer');

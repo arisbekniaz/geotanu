@@ -19,7 +19,7 @@ img { max-width: 100%; }
 .logo { display: inline-flex; align-items: baseline; gap: 3px; text-decoration: none; font-weight: 800; letter-spacing: .02em; }
 .logo-mark { background: var(--g900); color: #fff; padding: 2px 7px; border-radius: 7px; font-size: 15px; }
 .logo-word { color: var(--g900); font-size: 18px; }
-.nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; font-weight: 600; }
+.nav { margin-left: auto; display: flex; gap: 16px; font-size: 14px; font-weight: 600; }
 .nav a { text-decoration: none; color: var(--mute); }
 .nav a:hover { color: var(--g900); }
 .back { border: 0; background: var(--card); width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
@@ -49,7 +49,7 @@ img { max-width: 100%; }
 .lead { font-size: 17px; color: var(--mute); max-width: 560px; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; justify-content: inherit; }
 .grid4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 28px; }
-@media (min-width: 720px) { .grid4 { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 720px) { .grid4 { grid-template-columns: repeat(5, 1fr); } }
 .tile { background: var(--card); border-radius: var(--r); padding: 18px; text-decoration: none; box-shadow: var(--sh);
   display: flex; flex-direction: column; gap: 4px; border: 1px solid transparent; transition: border-color .15s, transform .15s; }
 .tile:hover { border-color: var(--g500); transform: translateY(-2px); }
@@ -74,6 +74,7 @@ a.row:hover { border-color: var(--g500); }
 .chip.ok { background: #E3F1E4; color: var(--ok); }
 .chip.mid { background: #FFF4D6; color: #9A6A00; }
 .chip.bad { background: #FBE6E6; color: var(--bad); }
+@media (max-width: 520px) { .chip.none { display: none; } }
 .chip.demo { background: #FFF4D6; color: #9A6A00; vertical-align: middle; }
 
 /* Тест */
@@ -115,6 +116,7 @@ a.row:hover { border-color: var(--g500); }
 .mi-opts button { width: 38px; height: 38px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); font-weight: 800; cursor: pointer; }
 .mi-opts button.on { background: var(--g900); border-color: var(--g900); color: #fff; }
 .mi-opts button.right { background: var(--ok); border-color: var(--ok); color: #fff; }
+.match.tf .mi-opts button { width: auto; padding: 0 14px; font-size: 14px; }
 .mi-opts button.wrong { background: var(--bad); border-color: var(--bad); color: #fff; }
 .q-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .result-hero { text-align: center; background: var(--card); border-radius: var(--r); padding: 26px 18px; box-shadow: var(--sh); border-top: 6px solid var(--g500); margin: 8px 0 14px; justify-content: center; }
