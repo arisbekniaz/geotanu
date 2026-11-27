@@ -15,6 +15,58 @@ BRAND = "#1E4D2B"
 SEA, LAND, LAND_HI, BORDER, LAKE, RIVER = "#DCEBF2", "#ECE6D2", "#DCE8C4", "#B9B29A", "#A9CFE3", "#6FA8D0"
 
 MAPS = {
+    # Атмосфера: мұхит ағыстары (маркер ағыс бойында)
+    "img/mini/atm/map-currents.svg": dict(
+        bbox=(-180, 180, -60, 72), width=1600, lowres=True,
+        points=[(-62.0, 38.0), (-49.0, 50.0), (-125.0, 32.0), (-78.0, -18.0), (10.5, -24.0), (138.0, 32.0)],
+    ),
+    # Атмосфера: Қазақстан өзендері
+    "img/mini/atm/map-kz-rivers.svg": dict(
+        bbox=(45.5, 88.5, 39.8, 56.0), width=1400, highlight="Kazakhstan", rivers=True,
+        points=[(51.6, 49.0), (64.2, 52.6), (68.8, 51.8), (76.9, 52.0), (66.5, 44.6), (77.6, 44.2)],
+    ),
+    # Биосфера: Қазақстан қорықтары (шамамен орталықтары)
+    "img/mini/bio/map-reserves.svg": dict(
+        bbox=(45.5, 88.5, 39.8, 56.0), width=1400, highlight="Kazakhstan", rivers=True,
+        points=[(70.4, 42.3), (77.2, 43.1), (64.5, 51.5), (60.2, 45.3), (69.4, 50.4),
+                (85.8, 48.7), (55.5, 43.6), (83.0, 50.4), (81.6, 46.1), (68.9, 43.6)],
+    ),
+    # Елтану: Еуропа микромемлекеттері
+    "img/mini/elt/map-micro.svg": dict(
+        bbox=(-10, 25, 34, 56), width=1400, political=True,
+        points=[(1.52, 42.51), (6.13, 49.61), (9.55, 47.14), (7.42, 43.74), (12.46, 43.94), (12.45, 41.90), (14.38, 35.94)],
+    ),
+    # Елтану: Еуропа түбектері
+    "img/mini/elt/map-eu-pen.svg": dict(
+        bbox=(-12, 42, 34, 71), width=1400, political=True,
+        points=[(15.5, 63.0), (9.0, 56.0), (-4.0, 40.0), (13.5, 42.5), (22.0, 42.0)],
+    ),
+    # Экономика: Қазақстан кен орындары
+    "img/mini/eco/map-kz-deposits.svg": dict(
+        bbox=(45.5, 88.5, 39.8, 56.0), width=1400, highlight="Kazakhstan", rivers=True,
+        points=[(53.4, 46.15), (53.0, 51.2), (57.2, 48.5), (73.1, 49.8), (75.3, 51.7), (83.5, 50.35)],
+    ),
+    # Геоэкология: ғаламдық экологиялық мәселелер аймақтары
+    "img/mini/gek/map-eco.svg": dict(
+        bbox=(-180, 180, -86, 80), width=1600, lowres=True,
+        points=[(-62.0, -5.0), (5.0, 14.5), (71.0, 27.0), (113.0, 0.0), (20.0, -76.0)],
+    ),
+    # Геоэкология: «Үлкен жетілік»
+    "img/mini/gek/map-g7.svg": dict(
+        bbox=(-170, 180, -58, 80), width=1600, lowres=True,
+        highlight=["United States of America", "Canada", "France", "Italy", "Germany", "United Kingdom", "Japan"],
+        points=[],
+    ),
+    # Материктер: Аустралия
+    "img/mini/aus/map-aus.svg": dict(
+        bbox=(110, 157, -45, -8), width=1300, highlight="Australia", rivers=True,
+        points=[(142.5, -12.5), (139.5, -16.0), (147.5, -18.5), (124.0, -20.5), (137.3, -28.4), (141.5, -34.8), (146.6, -42.0)],
+    ),
+    # Материктер: Еуразия түбектері
+    "img/mini/aus/map-eurasia-pen.svg": dict(
+        bbox=(-12, 178, 0, 72), width=1600, lowres=True,
+        points=[(15.5, 63.0), (13.5, 42.5), (46.0, 23.0), (102.0, 14.0), (127.8, 37.0), (158.6, 55.0)],
+    ),
     # Литосфера: жанартаулар (мұғалім дәптеріндегі тізім бойынша)
     "img/mini/lito/map-volcanoes.svg": dict(
         bbox=(-180, 180, -86, 80), width=1600, highlight=None, lowres=True,
@@ -93,11 +145,16 @@ def build(src, repo):
                 if not in_bbox(r, m["bbox"]):
                     continue
                 d = path(r, P)
-                if m.get("highlight") and name == m["highlight"]:
+                hl = m.get("highlight")
+                his = [hl] if isinstance(hl, str) else (hl or [])
+                political = m.get("political") or isinstance(hl, list)
+                if name in his and not isinstance(hl, list):
                     hi.append(d)
+                elif name in his:
+                    parts.append(f'<path d="{d}" fill="#7CB342" stroke="#fff" stroke-width="0.8"/>')
                 else:
-                    fill = LAND if m.get("highlight") else LAND_HI
-                    parts.append(f'<path d="{d}" fill="{fill}" stroke="{BORDER if m.get("highlight") else LAND_HI}" stroke-width="{1 if m.get("highlight") else 0.6}"/>')
+                    fill = LAND if (hl or political) else LAND_HI
+                    parts.append(f'<path d="{d}" fill="{fill}" stroke="{BORDER if (hl or political) else LAND_HI}" stroke-width="{1 if (hl or political) else 0.6}"/>')
         if hi:
             parts.append(f'<path d="{"".join(hi)}" fill="#F7F3E3" stroke="{BRAND}" stroke-width="3" stroke-linejoin="round"/>')
         if m.get("rivers"):
