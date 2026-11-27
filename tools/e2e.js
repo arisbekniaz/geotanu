@@ -73,9 +73,9 @@ async function finish(p) {
     if (SHOTS) await p.screenshot({ path: SHOTS + '/result.png' });
   }
 
-  // Қатемен жұмыс: бірінші тақырыптық тестті қате тапсырамыз
-  const t0 = data.topics[0];
-  const r0 = await runTest(`#/test/topic/${t0.id}`, t0.qs, false);
+  // Қатемен жұмыс: бірінші тестті (тақырыптық болмаса — айлық) қате тапсырамыз
+  const t0 = data.topics[0] || data.mocks[0];
+  const r0 = await runTest(data.topics[0] ? `#/test/topic/${t0.id}` : `#/test/mock/${t0.id}/0`, t0.qs, false);
   console.log('wrong run', r0); check(r0.startsWith('0/'), `wrong run should be 0: ${r0}`);
   if (SHOTS) await p.screenshot({ path: SHOTS + '/review.png', fullPage: true });
   await p.goto(BASE + '#/mistakes');
@@ -91,7 +91,10 @@ async function finish(p) {
   for (let i = 0; i < n; i++) {
     if (i) await p.click(`.q-grid button >> nth=${i}`);
     const text = (await p.textContent('.q-text')).trim();
-    shown.push(all.find(q => mqs.includes(q.id) && strip(q.q) === text));
+    const opts = await p.$$eval('.opt span:last-child, .mo-list li', xs => xs.map(x => x.innerText.replace(/^[A-F]\s+/, '').trim()).join('|'));
+    const hit = all.filter(q => mqs.includes(q.id) && strip(q.q) === text && q.options.map(strip).join('|') === opts);
+    check(hit.length === 1, `mistakes: question ${i + 1} matched ${hit.length}`);
+    shown.push(hit[0]);
   }
   await p.click('.q-grid button >> nth=0');
   await p.evaluate(qs => { window.__lastQs = qs; }, shown);

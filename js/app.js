@@ -73,7 +73,7 @@
   const logo = `<a class="logo" href="#/"><span class="logo-mark">GEO</span><span class="logo-word">tanu</span></a>`;
   function shell(inner, back) {
     return `<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
-      <nav class="nav"><a href="#/topics">Тақырыптар</a><a href="#/mocks">ҰБТ сынамасы</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a></nav></header>
+      <nav class="nav"><a href="#/topics">Тақырыптар</a><a href="#/mocks">Айлық тесттер</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a></nav></header>
       <main class="wrap">${inner}</main>`;
   }
   const h1 = (a, b) => `<h1 class="title">${a} <em>${b || ""}</em></h1>`;
@@ -86,12 +86,12 @@
       <section class="hero">
         <p class="kicker">Географиядан ҰБТ-ға дайындық</p>
         <h1 class="hero-title">Картаны біл —<br><em>ҰБТ-ны жең</em></h1>
-        <p class="lead">Тақырыптық тесттер, толық ҰБТ сынамасы, картамен жұмыс және қатемен жұмыс. Телефоннан да ыңғайлы.</p>
-        <div class="hero-cta"><a class="btn" href="#/mocks">Сынаманы бастау</a><a class="btn ghost" href="#/topics">Тақырыптар</a></div>
+        <p class="lead">ҰБТ форматындағы айлық тесттер, картамен жұмыс және қатемен жұмыс. Телефоннан да ыңғайлы.</p>
+        <div class="hero-cta"><a class="btn" href="#/mocks">Тест бастау</a><a class="btn ghost" href="#/topics">Тақырыптар</a></div>
       </section>
       <section class="grid4">
         <a class="tile" href="#/topics"><span class="tile-ic">📚</span><b>Тақырыптық тест</b><small>${TOPICS.length} тақырып</small></a>
-        <a class="tile" href="#/mocks"><span class="tile-ic">📝</span><b>ҰБТ сынамасы</b><small>${MOCKS.length} нұсқа</small></a>
+        <a class="tile" href="#/mocks"><span class="tile-ic">📝</span><b>Айлық тесттер</b><small>${MOCKS.length} нұсқа · ҰБТ форматы</small></a>
         <a class="tile" href="#/maps"><span class="tile-ic">🗺️</span><b>Картамен жұмыс</b><small>${MAPS.length} карта</small></a>
         <a class="tile" href="#/mistakes"><span class="tile-ic">🎯</span><b>Қатемен жұмыс</b><small>${mist} сұрақ</small></a>
       </section>
@@ -103,6 +103,8 @@
   }
 
   function viewTopics() {
+    if (!TOPICS.length) return shell(`${h1("Тақырыптық", "тесттер")}
+      <div class="card"><p>Тақырыптық тесттер жақында қосылады. Әзірге айлық тесттерді тапсырып көр.</p><a class="btn" href="#/mocks">Айлық тесттер</a></div>`, "#/");
     return shell(`${h1("Тақырыптық", "тесттер")}
       <div class="list">${TOPICS.map(t => `
         <a class="row" href="#/topic/${t.id}"><span class="row-ic">${t.icon || "📘"}</span>
@@ -120,8 +122,8 @@
   }
 
   function viewMocks() {
-    return shell(`${h1("ҰБТ", "сынамасы")}
-      <p class="muted">Нағыз ҰБТ форматы: 40 тапсырма, 50 балл — 25 бір жауапты, 5 контекстік, 5 сәйкестендіру, 5 көп жауапты.</p>
+    return shell(`${h1("Айлық", "тесттер")}
+      <p class="muted">ҰБТ форматы: 40 тапсырма, 50 балл — 25 бір жауапты, 5 контекстік, 5 сәйкестендіру, 5 көп жауапты.</p>
       <div class="list">${MOCKS.map(x => `
         <a class="row" href="#/start/${x.id}"><span class="row-main"><b>${esc(x.title)}${x.demo ? ' <span class="chip demo">демо</span>' : ""}</b>
           <small>${plural(x.questions.length, "тапсырма")} · ${x.questions.reduce((s, q) => s + maxPoints(q), 0)} балл</small></span>${badge(x.id)}<span class="row-go">›</span></a>`).join("")}
@@ -213,7 +215,8 @@
 
   // review=true — нәтижеден кейінгі талдау (дұрыс/қате белгіленеді)
   function renderQuestion(q, a, i, review) {
-    const ctx = q.context ? `<div class="ctx">${q.contextTitle ? `<b>${esc(q.contextTitle)}</b>` : ""}<p>${q.context}</p></div>` : "";
+    const cimg = q.contextImg ? [].concat(q.contextImg).map(s => `<img class="q-img" src="${s}" alt="" loading="lazy">`).join("") : "";
+    const ctx = q.context || cimg ? `<div class="ctx">${q.contextTitle ? `<b>${esc(q.contextTitle)}</b>` : ""}${q.context ? `<p>${q.context}</p>` : ""}${cimg}</div>` : "";
     const img = q.img ? [].concat(q.img).map(s => `<img class="q-img" src="${s}" alt="" loading="lazy">`).join("") : "";
     let body = "";
     if (q.type === "match") {

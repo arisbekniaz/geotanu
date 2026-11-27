@@ -6,7 +6,7 @@
   const ll = (lon, lat) => ({ x: +((lon + 180) / 360 * 100).toFixed(2), y: +((85 - lat) / 170 * 100).toFixed(2) });
   window.GEO_MAPS = [
     {
-      id: "continents", title: "Материктер", img: "img/maps/world-continents.svg", demo: true,
+      id: "continents", title: "Материктер", img: "img/maps/world-continents.svg",
       q: "Картадағы нөмірлермен белгіленген материктерді атаңыз.",
       zones: [
         { ...ll(90, 52), answer: "Еуразия" },
