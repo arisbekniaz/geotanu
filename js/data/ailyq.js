@@ -942,7 +942,7 @@ window.GEO_MOCKS = (window.GEO_MOCKS || []).concat([
      "Швейцария"
     ],
     "correct": [
-     3
+     1
     ]
    },
    {
@@ -1123,7 +1123,7 @@ window.GEO_MOCKS = (window.GEO_MOCKS || []).concat([
     "items": [
      {
       "text": "Каспий алабының басты өзені",
-      "answer": 1
+      "answer": 2
      },
      {
       "text": "Арал алабының басты өзені",
