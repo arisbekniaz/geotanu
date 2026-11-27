@@ -243,14 +243,14 @@
   function renderQuestion(q, a, i, review) {
     const cimg = q.contextImg ? [].concat(q.contextImg).map(s => `<img class="q-img" src="${s}" alt="" loading="lazy">`).join("") : "";
     const ctx = q.context || cimg ? `<div class="ctx">${q.contextTitle ? `<b>${esc(q.contextTitle)}</b>` : ""}${q.context ? `<p>${q.context}</p>` : ""}${cimg}</div>` : "";
-    const img = q.img ? [].concat(q.img).map(s => `<img class="q-img" src="${s}" alt="" loading="lazy">`).join("") : "";
+    const img = q.img ? [].concat(q.img).map(s => `<a class="q-zoom" href="${s}" target="_blank" rel="noopener" title="Үлкейту"><img class="q-img" src="${s}" alt="" loading="lazy"></a>`).join("") : "";
     let body = "";
     if (q.type === "match") {
       const lab = j => (q.tf ? esc(q.options[j]) : L[j]);
       body = `${q.tf ? "" : `<ol class="mo-list">${q.options.map((o, j) => `<li><b>${L[j]}</b> ${o}</li>`).join("")}</ol>`}
         <div class="match ${q.tf ? "tf" : ""}">${q.items.map((it, k) => {
           const sel = a ? a[k] : null;
-          return `<div class="mi"><span class="mi-text">${k + 1}. ${it.text}</span><span class="mi-opts">${q.options.map((_, j) => {
+          return `<div class="mi"><span class="mi-text">${q.plain ? "" : k + 1 + ". "}${it.text}</span><span class="mi-opts">${q.options.map((_, j) => {
             let cls = sel === j ? "on" : "";
             if (review) cls += j === it.answer ? " right" : sel === j ? " wrong" : "";
             return `<button class="${cls}" ${review ? "disabled" : ""} data-act="pick-match" data-k="${k}" data-j="${j}">${lab(j)}</button>`;

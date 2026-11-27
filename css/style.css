@@ -91,6 +91,7 @@ a.row:hover { border-color: var(--g500); }
 .q-no { background: var(--g900); color: #fff; font-weight: 800; min-width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; }
 .q-text { font-size: 17px; font-weight: 600; margin-bottom: 14px; }
 .q-img { display: block; border-radius: 10px; margin: 0 auto 14px; max-height: 420px; }
+.q-zoom { display: block; cursor: zoom-in; }
 .ctx { background: var(--bg); border-left: 4px solid var(--g500); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
 .ctx p { margin: 6px 0 0; }
 .opts { display: flex; flex-direction: column; gap: 8px; }
