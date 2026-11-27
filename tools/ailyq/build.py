@@ -1,4 +1,4 @@
-"""«Айлық тесттер» (.docx) → js/data/ailyq.js + img/tests/ailyq-N/*.
+"""«Айлық тесттер» (.docx) → content/ailyq.js (толық, git-ке кірмейді; жариялау — tools/build_public.js) + img/tests/ailyq-N/*.
 
 Қолданылуы (репо түбірінен):
     python3 -E tools/ailyq/build.py tools/sources/ailyq .
@@ -328,7 +328,7 @@ def build(src, repo):
     js = ("// АВТОМАТТЫ ЖАСАЛҒАН: tools/ailyq/build.py — қолмен өзгертпе, түзетуді FIX-ке жаз.\n"
           "// Дереккөз: мұғалімнің «Айлық тесттер 1–10» .docx файлдары + «ЖАУАПТАРЫ АЙЛЫҚ ТЕСТТЕР».\n"
           "window.GEO_MOCKS = (window.GEO_MOCKS || []).concat(" + json.dumps(tests, ensure_ascii=False, indent=1) + ");\n")
-    open(os.path.join(repo, "js", "data", "ailyq.js"), "w", encoding="utf-8").write(js)
+    open(os.path.join(repo, "content", "ailyq.js"), "w", encoding="utf-8").write(js)
     print("\nКілт пен файлдағы «бос орын» белгісі сәйкес емес:", len(report))
     for r in report:
         print("  ", r)

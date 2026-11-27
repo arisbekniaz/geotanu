@@ -1,4 +1,5 @@
-/* GEO tanu — ҰБТ-ға дайындық. Таза JS, фреймворксіз. Прогресс браузерде (localStorage). */
+/* GEO tanu — ҰБТ-ға дайындық. Таза JS, фреймворксіз.
+   Аккаунт (Firebase, js/cloud.js) болса — прогресс бұлтта; жоқ болса — браузерде (localStorage). */
 (function () {
   "use strict";
 
@@ -13,16 +14,29 @@
   // ---------- Деректер ----------
   // Әр сұраққа тұрақты id: <testId>-q<N> (қатемен жұмыс осы id арқылы)
   function prep(test) {
-    test.questions.forEach((q, i) => { if (!q.id) q.id = `${test.id}-q${i + 1}`; });
+    (test.questions || []).forEach((q, i) => { if (!q.id) q.id = `${test.id}-q${i + 1}`; });
     return test;
   }
   TOPICS.forEach(t => t.tests.forEach(prep));
   MINI.forEach(t => t.tasks.forEach(prep));
   MOCKS.forEach(prep);
   const QBYID = {};
-  TOPICS.forEach(t => t.tests.forEach(x => x.questions.forEach(q => (QBYID[q.id] = q))));
-  MOCKS.forEach(x => x.questions.forEach(q => (QBYID[q.id] = q)));
-  MINI.forEach(t => t.tasks.forEach(x => x.questions.forEach(q => (QBYID[q.id] = q))));
+  function indexQuestions() {
+    TOPICS.forEach(t => t.tests.forEach(x => (x.questions || []).forEach(q => (QBYID[q.id] = q))));
+    MOCKS.forEach(x => (x.questions || []).forEach(q => (QBYID[q.id] = q)));
+    MINI.forEach(t => t.tasks.forEach(x => (x.questions || []).forEach(q => (QBYID[q.id] = q))));
+  }
+  indexQuestions();
+  // Премиум тапсырма «қабық» болса (locked) — сұрақ саны мен балл қабықта
+  const qCount = x => (x.locked ? x.qn : x.questions.length);
+  const maxOf = x => (x.locked ? x.max : x.questions.reduce((s, q) => s + maxPoints(q), 0));
+  // Firestore-дан келген премиум мазмұнды қабықтардың орнына қою
+  function mergePremium(items) {
+    const byId = {}; items.forEach(it => (byId[it.id] = it));
+    const fill = x => { const it = byId[x.id]; if (it && x.locked) { x.questions = it.questions; delete x.locked; prep(x); } };
+    MOCKS.forEach(fill); MINI.forEach(t => t.tasks.forEach(fill));
+    indexQuestions();
+  }
 
   const findTopic = id => TOPICS.find(t => t.id === id);
   const findTopicTest = id => { for (const t of TOPICS) { const x = t.tests.find(x => x.id === id); if (x) return x; } };
@@ -32,12 +46,38 @@
   const findMiniTask = id => { for (const t of MINI) { const x = t.tasks.find(x => x.id === id); if (x) return [t, x]; } return []; };
 
   // ---------- Сақтау ----------
+  const EMPTY = () => ({ results: [], mistakes: {}, maps: {} });
+  let storeKey = STORE;
   function load() {
-    try { return Object.assign({ results: [], mistakes: {}, maps: {} }, JSON.parse(localStorage.getItem(STORE)) || {}); }
-    catch (e) { return { results: [], mistakes: {}, maps: {} }; }
+    try { return Object.assign(EMPTY(), JSON.parse(localStorage.getItem(storeKey)) || {}); }
+    catch (e) { return EMPTY(); }
   }
   let db = load();
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) { /* жеке режим */ } }
+  let cloud = { enabled: false };   // window.GEO_CLOUD (js/cloud.js)
+  const authed = () => cloud.enabled && cloud.user && cloud.profile;
+  // Айлық рейтинг: осы айдағы әр тапсырманың үздік балының қосындысы
+  function monthRating() {
+    const m = new Date().toISOString().slice(0, 7), best = {};
+    db.results.forEach(r => { if (new Date(r.date).toISOString().slice(0, 7) === m) best[r.id] = Math.max(best[r.id] || 0, r.score); });
+    return { month: m, score: Object.values(best).reduce((a, b) => a + b, 0), tests: Object.keys(best).length };
+  }
+  function save() {
+    if (db.results.length > 300) db.results = db.results.slice(-300);
+    try { localStorage.setItem(storeKey, JSON.stringify(db)); } catch (e) { /* жеке режим */ }
+    if (authed()) cloud.saveProgress(JSON.parse(JSON.stringify(db)), monthRating());
+  }
+  // Кірген оқушының прогресі — бұлттан (құрылғы кэші: geotanu_v1_<uid>)
+  function useAccount() {
+    if (authed()) {
+      storeKey = STORE + "_" + cloud.user.uid;
+      db = Object.assign(EMPTY(), cloud.profile.progress || {});
+      // Бұрын аккаунтсыз тапсырғандарды бірінші кіргенде аккаунтқа көшіреміз
+      const legacy = (() => { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } })();
+      if (legacy && legacy.results && legacy.results.length && !db.results.length) {
+        db = Object.assign(EMPTY(), legacy); localStorage.removeItem(STORE); save();
+      }
+    } else { storeKey = STORE; db = cloud.enabled ? EMPTY() : load(); }
+  }
 
   // ---------- Балл (ҰБТ ережесі) ----------
   // single/context — 1 балл; multi — 2 балл (қатесіз 2, бір қате не жетіспеу 1, әйтпесе 0);
@@ -69,7 +109,9 @@
     const r = db.results.filter(x => x.id === id);
     return r.length ? r.reduce((b, x) => (x.score / x.max > b.score / b.max ? x : b)) : null;
   }
-  function badge(id) {
+  const premiumChip = `<span class="chip prem">★ Премиум</span>`;
+  function badge(id, x) {
+    if (x && x.locked) return premiumChip;
     const b = bestResult(id);
     if (!b) return `<span class="chip none">Тапсырылмаған</span>`;
     const p = pct(b.score, b.max);
@@ -77,8 +119,12 @@
   }
   const logo = `<a class="logo" href="#/"><span class="logo-mark">GEO</span><span class="logo-word">tanu</span></a>`;
   function shell(inner, back) {
+    const acc = !cloud.enabled ? "" : authed()
+      ? `<a class="acc" href="#/me" title="Профиль">${esc((cloud.profile.name || "?").trim().charAt(0).toUpperCase())}</a>`
+      : `<a class="btn sm" href="#/login">Кіру</a>`;
+    const nav = cloud.enabled && !authed() ? "" : `<nav class="nav"><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a>${cloud.enabled ? `<a href="#/rating">Рейтинг</a>` : ""}${cloud.enabled && cloud.isTeacher() ? `<a href="#/teacher">Кабинет</a>` : ""}</nav>`;
     return `<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
-      <nav class="nav"><a href="#/topics">Тақырыптар</a><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a></nav></header>
+      ${nav}${acc}</header>
       <main class="wrap">${inner}</main>`;
   }
   const h1 = (a, b) => `<h1 class="title">${a} <em>${b || ""}</em></h1>`;
@@ -132,15 +178,16 @@
       <p class="muted">ҰБТ форматы: 40 тапсырма, 50 балл — 25 бір жауапты, 5 контекстік, 5 сәйкестендіру, 5 көп жауапты.</p>
       <div class="list">${MOCKS.map(x => `
         <a class="row" href="#/start/${x.id}"><span class="row-main"><b>${esc(x.title)}${x.demo ? ' <span class="chip demo">демо</span>' : ""}</b>
-          <small>${plural(x.questions.length, "тапсырма")} · ${x.questions.reduce((s, q) => s + maxPoints(q), 0)} балл</small></span>${badge(x.id)}<span class="row-go">›</span></a>`).join("")}
+          <small>${plural(qCount(x), "тапсырма")} · ${maxOf(x)} балл</small></span>${badge(x.id, x)}<span class="row-go">›</span></a>`).join("")}
       </div>`, "#/");
   }
 
   function viewStart(id) {
     const x = findMock(id); if (!x) return viewNotFound();
+    if (x.locked) return viewLocked(x, "#/mocks");
     const opts = [[0, "Уақытсыз"], [30, "30 мин"], [60, "60 мин"], [80, "80 мин"]];
     return shell(`${h1(esc(x.title))}
-      <div class="card"><p>${plural(x.questions.length, "тапсырма")} · ${x.questions.reduce((s, q) => s + maxPoints(q), 0)} балл</p>
+      <div class="card"><p>${plural(qCount(x), "тапсырма")} · ${maxOf(x)} балл</p>
         <p class="muted">Уақытты таңда. Уақыт біткенде тест өзі аяқталады.</p>
         <div class="seg">${opts.map(([m, l]) => `<a class="btn ${m ? "ghost" : ""}" href="#/test/mock/${x.id}/${m}">${l}</a>`).join("")}</div></div>`, "#/mocks");
   }
@@ -179,7 +226,7 @@
     return shell(`${h1(esc(t.title))}${t.week ? `<p class="muted">${esc(t.week)}</p>` : ""}
       <div class="list">${t.tasks.map((x, i) => `
         <a class="row" href="#/test/mini/${x.id}"><span class="q-no">${i + 1}</span><span class="row-main"><b>${esc(x.title)}</b>
-          <small>${plural(x.questions.length, "сұрақ")} · ${x.questions.reduce((s, q) => s + maxPoints(q), 0)} балл</small></span>${badge(x.id)}<span class="row-go">›</span></a>`).join("")}
+          <small>${plural(qCount(x), "сұрақ")} · ${maxOf(x)} балл</small></span>${badge(x.id, x)}<span class="row-go">›</span></a>`).join("")}
       </div>`, "#/mini");
   }
 
@@ -207,6 +254,7 @@
       src = { id: "mistakes", questions: shuffle(qs) }; title = "Қатемен жұмыс"; back = "#/mistakes";
     }
     if (!src) return false;
+    if (src.locked) return "locked";
     stopTimer();
     run = { kind, id: src.id, title, back, questions: src.questions, answers: src.questions.map(() => null), idx: 0,
       limit: (+minutes || 0) * 60, started: Date.now(), done: false };
@@ -281,6 +329,7 @@
     run.score = score; run.max = max; run.time = (Date.now() - run.started) / 1000;
     if (run.kind !== "mistakes") db.results.push({ id: run.id, kind: run.kind, title: run.title, score, max, date: Date.now(), wrong });
     save();
+    if (authed()) cloud.flush().catch(e => console.error("save", e));
     location.hash = "#/result";
   }
 
@@ -317,21 +366,195 @@
       <div class="q-nav">${r.done ? `<button class="btn" data-act="map-again">Қайта бастау</button>` : `<button class="btn" data-act="map-check">Тексеру</button>`}</div>`, "#/maps");
   }
 
+  // ---------- Аккаунт ----------
+  let ready = false;
+  const CFG = window.GEO_CONFIG || {};
+  const fmtPhone = d => { d = String(d || "").replace(/\D/g, ""); if (d.length !== 11) return d;
+    return `+${d[0]} ${d.slice(1, 4)} ${d.slice(4, 7)} ${d.slice(7, 9)} ${d.slice(9)}`; };
+  const contactBtn = (label) => CFG.contact ? `<a class="btn" href="${esc(CFG.contact)}" target="_blank" rel="noopener">${label}</a>` : "";
+  const premUntil = () => { const t = cloud.profile && cloud.profile.premiumUntil; return t ? t.toDate() : null; };
+
+  function viewLanding() {
+    return shell(`
+      <section class="hero">
+        <p class="kicker">Географиядан ҰБТ-ға дайындық</p>
+        <h1 class="hero-title">Картаны біл —<br><em>ҰБТ-ны жең</em></h1>
+        <p class="lead">ҰБТ форматындағы айлық тесттер, мини тапсырмалар, картамен жұмыс және қатемен жұмыс. Нәтижең сақталады, рейтингке қатысасың.</p>
+        <div class="hero-cta"><a class="btn" href="#/register">Тіркелу</a><a class="btn ghost" href="#/login">Кіру</a></div>
+      </section>
+      <section class="grid4">
+        <div class="tile"><span class="tile-ic">📝</span><b>Айлық тесттер</b><small>${MOCKS.length} нұсқа · ҰБТ форматы</small></div>
+        <div class="tile"><span class="tile-ic">🧩</span><b>Мини тапсырмалар</b><small>${MINI.reduce((s, t) => s + t.tasks.length, 0)} тапсырма</small></div>
+        <div class="tile"><span class="tile-ic">🗺️</span><b>Картамен жұмыс</b><small>Нөмірлі карталар</small></div>
+        <div class="tile"><span class="tile-ic">🏆</span><b>Рейтинг</b><small>Айдың үздіктері</small></div>
+      </section>`);
+  }
+
+  const phoneInput = `<label class="fld"><span>Телефон нөмірі</span><input name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="+7 7XX XXX XX XX" required></label>`;
+  function viewLogin() {
+    return shell(`${h1("Кіру")}
+      <form class="card form" data-form="login">
+        ${phoneInput}
+        <label class="fld"><span>Құпия сөз</span><input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="err" id="auth-err"></p>
+        <button class="btn" type="submit">Кіру</button>
+        <p class="muted">Аккаунтың жоқ па? <a href="#/register">Тіркел</a>. Құпия сөзді ұмытсаң — мұғалімге жаз.</p>
+      </form>`, "#/");
+  }
+  function viewRegister() {
+    return shell(`${h1("Тіркелу")}
+      <form class="card form" data-form="register">
+        <label class="fld"><span>Аты-жөні</span><input name="name" autocomplete="name" maxlength="60" placeholder="Мысалы: Айгерім Сейтқали" required></label>
+        ${phoneInput}
+        <label class="fld"><span>Құпия сөз (кемінде 6 таңба)</span><input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label class="fld"><span>Құпия сөзді қайтала</span><input name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
+        <p class="err" id="auth-err"></p>
+        <button class="btn" type="submit">Тіркелу</button>
+        <p class="muted">Аккаунтың бар ма? <a href="#/login">Кір</a>. Аты-жөнің рейтингте көрінеді, телефон нөмірің тек мұғалімге көрінеді.</p>
+      </form>`, "#/");
+  }
+
+  function viewMe() {
+    const p = cloud.profile, until = premUntil();
+    const prem = cloud.isTeacher() ? `<span class="chip ok">Мұғалім</span>`
+      : until && until > new Date() ? `<span class="chip prem">★ Премиум · ${until.toLocaleDateString("kk-KZ")} дейін</span>`
+      : `<span class="chip">Тегін аккаунт</span>`;
+    const r = monthRating();
+    return shell(`${h1("Профиль")}
+      <div class="card"><p><b>${esc(p.name)}</b></p><p class="muted">${fmtPhone(p.phone)}</p><p>${prem}</p>
+        <p class="muted">Осы айда: ${r.score} балл · ${r.tests} тапсырма</p>
+        <div class="seg">${!cloud.isPremium() ? contactBtn("Премиум алу") : ""}<a class="btn ghost" href="#/progress">Нәтижелер тарихы</a><button class="btn ghost" data-act="logout">Шығу</button></div></div>`, "#/");
+  }
+
+  function viewLocked(x, back) {
+    return shell(`${h1(esc(x.title || ""))}
+      <div class="card locked"><p class="lock-ic">★</p><p><b>Бұл — премиум тапсырма.</b></p>
+        <p class="muted">${plural(qCount(x), "сұрақ")} · ${maxOf(x)} балл. Премиумды мұғалім ашады — жазып, қолжетімділік сұра.</p>
+        <div class="seg">${contactBtn("Мұғалімге жазу")}<a class="btn ghost" href="${back}">Артқа</a></div></div>`, back);
+  }
+
+  // Асинхронды деректер (рейтинг, оқушылар тізімі): бір рет жүктеп, қайта сызамыз
+  const cache = {};
+  function fetchOnce(key, loader) {
+    const c = cache[key];
+    if (c) return c;
+    cache[key] = { loading: true };
+    loader().then(data => { cache[key] = { data }; rerender(); })
+      .catch(e => { cache[key] = { error: cloud.errText ? cloud.errText(e) : String(e) }; rerender(); });
+    return cache[key];
+  }
+  const loadingCard = c => c.error ? `<div class="card"><p class="err">${esc(c.error)}</p></div>` : `<div class="loading">Жүктелуде…</div>`;
+
+  function viewRating() {
+    const m = new Date().toISOString().slice(0, 7);
+    const c = fetchOnce("rating:" + m, () => cloud.ratingTop(m, 50));
+    if (!c.data) return shell(`${h1("Айдың", "рейтингі")}${loadingCard(c)}`, "#/");
+    const me = cloud.user.uid;
+    const rows = c.data.filter(r => r.score > 0);
+    return shell(`${h1("Айдың", "рейтингі")}
+      <p class="muted">${["Қаңтар","Ақпан","Наурыз","Сәуір","Мамыр","Маусым","Шілде","Тамыз","Қыркүйек","Қазан","Қараша","Желтоқсан"][new Date().getMonth()]} ${new Date().getFullYear()}: әр тапсырманың осы айдағы үздік балы қосылады.</p>
+      ${rows.length ? `<div class="list">${rows.map((r, i) => `<div class="row ${r.uid === me ? "me" : ""}"><span class="q-no">${i + 1}</span>
+        <span class="row-main"><b>${esc(r.name)}</b><small>${r.tests || 0} тапсырма</small></span><span class="chip ok">${r.score} балл</span></div>`).join("")}</div>`
+      : `<div class="card"><p>Бұл айда әзірге ешкім тапсырмаған. Бірінші бол!</p></div>`}
+      <p><button class="btn ghost" data-act="refresh" data-key="rating:${m}">Жаңарту</button></p>`, "#/");
+  }
+
+  // ---------- Мұғалім кабинеті ----------
+  function studentStats(u) {
+    const res = (u.progress && u.progress.results) || [];
+    const best = {};
+    res.forEach(r => { const b = best[r.id]; if (!b || r.score / r.max > b.score / b.max) best[r.id] = r; });
+    const vals = Object.values(best);
+    const avg = vals.length ? Math.round(vals.reduce((s, r) => s + r.score / r.max, 0) / vals.length * 100) : null;
+    const last = res.length ? Math.max(...res.map(r => r.date)) : null;
+    return { res, best, avg, last, mist: Object.keys((u.progress && u.progress.mistakes) || {}).length };
+  }
+  const premOf = u => (u.premiumUntil && u.premiumUntil.toMillis() > Date.now() ? u.premiumUntil.toDate() : null);
+  function teacherTabs(cur) {
+    return `<div class="tabs"><a class="${cur === "" ? "on" : ""}" href="#/teacher">Оқушылар</a><a class="${cur === "stats" ? "on" : ""}" href="#/teacher/stats">Әлсіз тұстар</a><a class="${cur === "content" ? "on" : ""}" href="#/teacher/content">Премиум мазмұн</a></div>`;
+  }
+  function viewTeacher(sub, arg) {
+    if (sub === "content") return shell(`${h1("Мұғалім", "кабинеті")}${teacherTabs("content")}
+      <div class="card"><p>Премиум тапсырмаларды Firestore-ға жүктеу: <code>node tools/build_public.js</code> жасаған <code>content/premium.json</code> файлын таңда.</p>
+        <input type="file" id="content-file" accept=".json,application/json">
+        <p><button class="btn" data-act="upload">Жүктеу</button></p><p class="muted" id="upload-msg"></p></div>`, "#/");
+    const c = fetchOnce("students", () => cloud.listStudents());
+    if (!c.data) return shell(`${h1("Мұғалім", "кабинеті")}${teacherTabs(sub || "")}${loadingCard(c)}`, "#/");
+    const students = c.data.filter(u => u.role !== "teacher");
+    if (sub === "s") {
+      const u = c.data.find(x => x.uid === arg); if (!u) return viewNotFound();
+      const st = studentStats(u);
+      const rows = Object.values(st.best).sort((a, b) => a.title.localeCompare(b.title, "kk"));
+      return shell(`${h1(esc(u.name))}${teacherTabs("")}
+        <div class="card"><p class="muted">${fmtPhone(u.phone)} · тіркелген: ${u.createdAt ? u.createdAt.toDate().toLocaleDateString("kk-KZ") : "—"}</p>
+          <p>Тапсырма: <b>${rows.length}</b> · орташа: <b>${st.avg == null ? "—" : st.avg + "%"}</b> · қате сұрақ: <b>${st.mist}</b></p>
+          <p>${premOf(u) ? `<span class="chip prem">★ Премиум · ${premOf(u).toLocaleDateString("kk-KZ")} дейін</span>` : `<span class="chip">Тегін</span>`}</p>
+          <div class="seg"><button class="btn sm" data-act="prem" data-uid="${u.uid}" data-days="30">+30 күн</button><button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="365">+1 жыл</button>${premOf(u) ? `<button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="0">Премиумды өшіру</button>` : ""}</div></div>
+        <h2 class="sub">Тапсырмалар (үздік нәтиже)</h2>
+        ${rows.length ? `<div class="list">${rows.map(r => `<div class="row"><span class="row-main"><b>${esc(r.title)}</b><small>${st.res.filter(x => x.id === r.id).length} рет тапсырды</small></span>
+          <span class="chip ${pct(r.score, r.max) >= 80 ? "ok" : pct(r.score, r.max) >= 50 ? "mid" : "bad"}">${r.score}/${r.max}</span></div>`).join("")}</div>` : `<div class="card"><p>Әзірге тапсырмаған.</p></div>`}`, "#/teacher");
+    }
+    if (sub === "stats") {
+      const per = {}, wrong = {};
+      students.forEach(u => { const st = studentStats(u);
+        Object.values(st.best).forEach(r => { (per[r.id] = per[r.id] || { title: r.title, v: [] }).v.push(r.score / r.max); });
+        st.res.forEach(r => (r.wrong || []).forEach(q => (wrong[q] = (wrong[q] || 0) + 1))); });
+      const tests = Object.values(per).map(t => ({ ...t, avg: Math.round(t.v.reduce((a, b) => a + b, 0) / t.v.length * 100) })).sort((a, b) => a.avg - b.avg);
+      const qs = Object.entries(wrong).sort((a, b) => b[1] - a[1]).slice(0, 20);
+      return shell(`${h1("Мұғалім", "кабинеті")}${teacherTabs("stats")}
+        <h2 class="sub">Тапсырмалар (орташа үздік нәтиже, ең әлсізі жоғарыда)</h2>
+        ${tests.length ? `<div class="list">${tests.map(t => `<div class="row"><span class="row-main"><b>${esc(t.title)}</b><small>${t.v.length} оқушы</small></span><span class="chip ${t.avg >= 80 ? "ok" : t.avg >= 50 ? "mid" : "bad"}">${t.avg}%</span></div>`).join("")}</div>` : `<div class="card"><p>Деректер әлі жоқ.</p></div>`}
+        <h2 class="sub">Жиі қате жіберілетін сұрақтар</h2>
+        ${qs.length ? `<div class="list">${qs.map(([id, n]) => `<div class="row"><span class="row-main"><b>${QBYID[id] ? esc(String(QBYID[id].q).replace(/<[^>]+>/g, "").slice(0, 110)) : esc(id)}</b><small>${esc(id)}</small></span><span class="chip bad">${n} рет</span></div>`).join("")}</div>` : `<div class="card"><p>Деректер әлі жоқ.</p></div>`}`, "#/");
+    }
+    const list = students.map(u => ({ u, st: studentStats(u) })).sort((a, b) => (b.st.last || 0) - (a.st.last || 0));
+    return shell(`${h1("Мұғалім", "кабинеті")}${teacherTabs("")}
+      <p class="muted">Барлығы: ${students.length} оқушы · премиум: ${students.filter(premOf).length}</p>
+      <input class="search" id="st-search" placeholder="Аты немесе нөмір бойынша іздеу" value="${esc(teacherQuery)}">
+      <div class="list" id="st-list">${list.filter(({ u }) => !teacherQuery || (u.name + " " + u.phone).toLowerCase().includes(teacherQuery.toLowerCase().replace(/\D/g, "") || teacherQuery.toLowerCase())).map(({ u, st }) => `
+        <a class="row" href="#/teacher/s/${u.uid}"><span class="row-main"><b>${esc(u.name)} ${premOf(u) ? '<span class="chip prem">★</span>' : ""}</b>
+          <small>${fmtPhone(u.phone)} · ${Object.keys(st.best).length} тапсырма${st.last ? " · соңғы: " + new Date(st.last).toLocaleDateString("kk-KZ") : ""}</small></span>
+          <span class="chip ${st.avg == null ? "" : st.avg >= 80 ? "ok" : st.avg >= 50 ? "mid" : "bad"}">${st.avg == null ? "—" : st.avg + "%"}</span><span class="row-go">›</span></a>`).join("")}</div>
+      <p><button class="btn ghost" data-act="refresh" data-key="students">Жаңарту</button></p>`, "#/");
+  }
+  let teacherQuery = "";
+
+  // Кіру/шығу өзгергенде: прогресті ауыстыру, премиум мазмұнды жүктеу
+  async function afterAuth() {
+    Object.keys(cache).forEach(k => delete cache[k]);
+    useAccount();
+    if (authed() && cloud.isPremium()) {
+      try { mergePremium(await cloud.loadPremium()); } catch (e) { console.error("premium", e); }
+    }
+  }
+
   // ---------- Маршрутизатор ----------
   function render() {
+    if (!ready) { $app.innerHTML = `<main class="wrap"><div class="loading">Жүктелуде…</div></main>`; return; }
     const parts = location.hash.replace(/^#\/?/, "").split("/");
     const [p0, p1, p2, p3] = parts;
     let html;
+    // Аккаунт режимі: кірмеген адамға тек басты бет, кіру және тіркелу
+    if (cloud.enabled && !authed() && !["", undefined, "login", "register"].includes(p0)) {
+      sessionStorage.setItem("geo_after_login", location.hash); location.hash = "#/login"; return;
+    }
+    if (cloud.enabled && authed() && (p0 === "login" || p0 === "register")) { location.hash = "#/"; return; }
+    if (p0 === "teacher" && !(authed() && cloud.isTeacher())) { location.hash = "#/"; return; }
     if (p0 === "test") {
       // #/test/<kind>/<id>[/<минут>] — жаңа тест; ағымдағы тест болса, соны жалғастырамыз
       if (!(run && !run.done && run.kind === p1 && (run.id === p2 || p1 === "mistakes"))) {
-        if (!startRun(p1, p2, p3)) { $app.innerHTML = viewNotFound(); return; }
+        const ok = startRun(p1, p2, p3);
+        if (ok === "locked") { const x = p1 === "mock" ? findMock(p2) : findMiniTask(p2)[1]; $app.innerHTML = viewLocked(x, p1 === "mock" ? "#/mocks" : `#/mini/${findMiniTask(p2)[0].id}`); return; }
+        if (!ok) { $app.innerHTML = viewNotFound(); return; }
       }
       html = viewRun();
     } else {
       if (run && !run.done && p0 !== "result") { stopTimer(); run = null; }
       if (p0 !== "map") mapRun = null;
-      html = p0 === "" || p0 === undefined ? viewHome()
+      html = p0 === "" || p0 === undefined ? (cloud.enabled && !authed() ? viewLanding() : viewHome())
+        : p0 === "login" ? viewLogin() : p0 === "register" ? viewRegister()
+        : p0 === "me" ? viewMe() : p0 === "rating" ? viewRating()
+        : p0 === "teacher" ? viewTeacher(p1, p2)
         : p0 === "topics" ? viewTopics() : p0 === "topic" ? viewTopic(p1)
         : p0 === "mocks" ? viewMocks() : p0 === "start" ? viewStart(p1)
         : p0 === "mistakes" ? viewMistakes() : p0 === "progress" ? viewProgress()
@@ -368,7 +591,50 @@
       const s = m.zones.filter((z, k) => mapRun.picks[k] === z.answer).length;
       db.maps[m.id] = Math.max(db.maps[m.id] || 0, s); save(); rerender();
     } else if (act === "map-again") { mapRun = null; render(); }
+    else if (act === "logout") { cloud.logout().then(() => { location.hash = "#/"; }); }
+    else if (act === "refresh") { delete cache[b.dataset.key]; rerender(); }
+    else if (act === "prem") {
+      const days = +b.dataset.days; b.disabled = true;
+      cloud.setPremium(b.dataset.uid, days).then(until => {
+        const u = (cache.students && cache.students.data || []).find(x => x.uid === b.dataset.uid); if (u) u.premiumUntil = until; rerender();
+      }).catch(e => { alert(cloud.errText(e)); b.disabled = false; });
+    } else if (act === "upload") {
+      const f = document.getElementById("content-file").files[0], msg = document.getElementById("upload-msg");
+      if (!f) { msg.textContent = "Файл таңдалмаған."; return; }
+      b.disabled = true; msg.textContent = "Жүктелуде…";
+      f.text().then(t => { const d = JSON.parse(t); if (!Array.isArray(d.items)) throw new Error("premium.json форматы емес");
+        return cloud.uploadContent(d.items).then(() => d.items.length); })
+        .then(n => { msg.textContent = `Дайын: ${n} премиум тапсырма жүктелді.`; b.disabled = false; return afterAuth(); })
+        .catch(e => { msg.textContent = "Қате: " + (e.message || e); b.disabled = false; });
+    }
     else if (act === "reset") { if (confirm("Барлық нәтиже мен қателер өшеді. Жалғастырасың ба?")) { db = { results: [], mistakes: {}, maps: {} }; save(); render(); } }
+  });
+  document.addEventListener("input", e => {
+    if (e.target.name === "phone") {   // +7 7XX XXX XX XX маскасы
+      let d = e.target.value.replace(/\D/g, ""); if (d[0] === "8") d = "7" + d.slice(1); if (d && d[0] !== "7") d = "7" + d; d = d.slice(0, 11);
+      const p = [d.slice(0, 1), d.slice(1, 4), d.slice(4, 7), d.slice(7, 9), d.slice(9, 11)].filter(Boolean);
+      e.target.value = p.length ? "+" + p.join(" ") : "";
+    }
+    if (e.target.id === "st-search") {
+      teacherQuery = e.target.value; const pos = e.target.selectionStart; rerender();
+      const el = document.getElementById("st-search"); el.focus(); el.setSelectionRange(pos, pos);
+    }
+  });
+  document.addEventListener("submit", e => {
+    const f = e.target.closest("[data-form]"); if (!f) return;
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(f)), err = f.querySelector("#auth-err"), btn = f.querySelector("button[type=submit]");
+    const fail = m => { err.textContent = m; btn.disabled = false; };
+    if (!cloud.normPhone(v.phone)) return fail("Нөмірді +7 7XX XXX XX XX түрінде жаз.");
+    if (f.dataset.form === "register") {
+      if (String(v.name || "").trim().length < 2) return fail("Аты-жөніңді жаз.");
+      if (v.password !== v.password2) return fail("Құпия сөздер сәйкес емес.");
+    }
+    btn.disabled = true; err.textContent = "";
+    const go = f.dataset.form === "register" ? cloud.register(v) : cloud.login(v);
+    go.then(async () => { await afterAuth(); const to = sessionStorage.getItem("geo_after_login") || "#/"; sessionStorage.removeItem("geo_after_login");
+      if (location.hash === to) render(); else location.hash = to; })
+      .catch(x => fail(x && x.code === "bad-phone" ? "Нөмірді +7 7XX XXX XX XX түрінде жаз." : cloud.errText(x)));
   });
   document.addEventListener("change", e => {
     const s = e.target.closest("[data-act=map-pick]"); if (!s) return;
@@ -379,5 +645,16 @@
 
   // Тестілеу үшін
   window.GEO = { scorePoints, maxPoints };
+  // Іске қосу: js/cloud.js (модуль) дайын болғанда; конфиг жоқ болса — бірден жергілікті режим
+  async function boot() {
+    if (ready) return;
+    cloud = window.GEO_CLOUD || { enabled: false };
+    await afterAuth(); ready = true; render();
+  }
+  window.addEventListener("geo-cloud", boot);
+  window.addEventListener("geo-auth", () => { if (ready) afterAuth().then(render); });
+  if (window.GEO_CLOUD) boot();
+  else if (!(window.GEO_CONFIG && window.GEO_CONFIG.firebase)) boot();
+  else setTimeout(() => { if (!ready) $app.innerHTML = `<main class="wrap"><div class="card"><p class="err">Сервермен байланыс орнамады. Интернетті тексеріп, бетті жаңарт.</p></div></main>`; }, 20000);
   render();
 })();

@@ -1,0 +1,6 @@
+{
+  "mocks": ["ailyq-1"],
+  "miniFirstN": 1,
+  "mini": [],
+  "miniOrder": ["lito", "atm", "bio", "elt", "eco", "gek", "aus"]
+}

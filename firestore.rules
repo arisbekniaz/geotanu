@@ -1,0 +1,45 @@
+rules_version = '2';
+// GEO tanu — Firestore қауіпсіздік ережелері.
+// Рөл мен премиумды тек мұғалім өзгерте алады; мұғалім рөлін Firebase консолінде қолмен қояды.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isTeacher() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().role == 'teacher'; }
+    function isPremium() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        me().premiumUntil != null && me().premiumUntil > request.time;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isTeacher());
+      // Тіркелу: тек өз құжаты, рөлі — student, премиумсыз
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'role', 'premiumUntil', 'createdAt', 'progress'])
+        && request.resource.data.role == 'student'
+        && request.resource.data.premiumUntil == null
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.phone is string && request.resource.data.phone.matches('77[0-9]{9}')
+        && request.resource.data.phone + '@phone.geotanu.app' == request.auth.token.email;
+      // Оқушы: тек прогресс пен уақыт белгісі
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress', 'updatedAt']);
+      // Мұғалім: премиум мерзімі мен аты
+      allow update: if isTeacher()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['premiumUntil', 'name']);
+      allow delete: if false;
+    }
+
+    match /rating/{month}/users/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'score', 'tests', 'updatedAt'])
+        && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000;
+    }
+
+    match /content/{id} {
+      allow read: if isTeacher() || isPremium();
+      allow write: if isTeacher();
+    }
+  }
+}

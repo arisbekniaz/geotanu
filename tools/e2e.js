@@ -1,5 +1,6 @@
-// Барлық тест/сынама/картаны ДҰРЫС жауаппен тапсырып, толық балл шыққанын тексереді.
+// Жергілікті режим (Firebase конфигі жоқ): тегін тест/тапсырма/картаны ДҰРЫС жауаппен тапсырып, толық балл шыққанын тексереді.
 // Қатемен жұмыс: бір тестті қате тапсырып, қателер бөлімінде пайда болғанын, қайта шешкенде өшкенін тексереді.
+// Премиум тапсырмалар — tools/test_cloud.sh (эмулятор).
 // Қолданылуы (репо түбірінен, сайт localhost:8766-да ашық):  node tools/e2e.js [скриншот-папкасы]
 const { chromium, devices } = require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
 const BASE = process.env.BASE || 'http://localhost:8766/';
@@ -46,10 +47,10 @@ async function finish(p) {
   if (SHOTS) await p.screenshot({ path: SHOTS + '/home.png', fullPage: true });
 
   const data = await p.evaluate(() => ({
-    topics: window.GEO_TOPICS.map(t => t.tests.map(x => ({ id: x.id, qs: x.questions }))).flat(),
-    mocks: window.GEO_MOCKS.map(x => ({ id: x.id, qs: x.questions })),
+    topics: window.GEO_TOPICS.map(t => t.tests.filter(x => !x.locked).map(x => ({ id: x.id, qs: x.questions }))).flat(),
+    mocks: window.GEO_MOCKS.filter(x => !x.locked).map(x => ({ id: x.id, qs: x.questions })),
     maps: window.GEO_MAPS.map(m => ({ id: m.id, zones: m.zones })),
-    minis: (window.GEO_MINI || []).flatMap(t => t.tasks.map(x => ({ id: x.id, qs: x.questions }))),
+    minis: (window.GEO_MINI || []).flatMap(t => t.tasks.filter(x => !x.locked).map(x => ({ id: x.id, qs: x.questions }))),
   }));
   const max = qs => qs.reduce((s, q) => s + (q.type === 'multi' ? 2 : q.type === 'match' ? q.items.length : 1), 0);
 
