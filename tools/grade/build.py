@@ -36,9 +36,20 @@ SECTIONS = {
         8: "Экономикалық география",
         9: "Елтану және геосаясат",
     },
+    8: {
+        1: "Географиялық зерттеу әдістері",
+        2: "Картография",
+        3: "Литосфера",
+        4: "Атмосфера",
+        5: "Гидросфера",
+        6: "Биосфера",
+        7: "Әлеуметтік география",
+        8: "Экономикалық география",
+        9: "Елтану және саяси география",
+    },
 }
 LAT = str.maketrans({"А": "A", "В": "B", "С": "C", "Д": "D", "Е": "E", "а": "A", "в": "B", "с": "C", "д": "D", "е": "E"})
-RE_TOPIC = re.compile(r"^\s*([\d,\s]+)\s*-?\s*тақырып\s*[:.]?\s*(.*)$", re.I)
+RE_TOPIC = re.compile(r"^\s*([\d,\s\-–]+?)\s*[-–]?\s*тақырып\s*[:.]?\s*(.*)$", re.I)
 # Қалың «54-Атауы» — «тақырып» сөзі жазылмай қалған тақырып
 RE_TOPIC2 = re.compile(r"^\s*(\d{1,3})\s*-\s*([^\d\s].{3,})$")
 RE_SKIPHEAD = re.compile(r"^\s*(география|\d+\s*сынып.*|\d+\s*-\s*бөлім.*|жауаптары?)\s*$", re.I)
@@ -82,6 +93,10 @@ def parse_section(path, warn):
 
     def new_topic(title):
         nonlocal cur, q
+        if cur is not None and not cur["qs"]:        # бос тақырып тақырыбы — келесісімен біріктіреміз
+            cur["title"] = f"{cur['title']}. {title}"
+            q = None
+            return
         cur = {"title": title, "qs": [], "key": None}
         topics.append(cur)
         q = None
@@ -118,6 +133,8 @@ def parse_section(path, warn):
                 if cur is not None and not cur["qs"]:      # тақырып атауының жалғасы
                     cur["title"] = (cur["title"] + " " + t).strip()
                     continue
+                if not re.search(r"\d", t):               # бөлім ішіндегі қалың тараушасы — тест емес
+                    continue
                 warn(f"түсініксіз қалың жол: {t[:60]}")
                 continue
             if not t and not imgs:
@@ -135,6 +152,10 @@ def parse_section(path, warn):
                     pending_imgs.extend(imgs)
                 continue
             m = RE_Q.match(t)
+            if not m and cur is not None and q is not None and q["options"]:
+                g = re.match(r"^\s*(\d{1,3})(?=[^\d\s.,)])(.+)$", t)   # «27Ылғалды…» — нүкте түсіп қалған
+                if g and int(g.group(1)) == q["num"] + 1:
+                    m = g
             if m and not RE_OPT.match(t) and cur is not None:
                 q = {"num": int(m.group(1)), "q": norm(m.group(2)), "options": [], "imgs": list(pending_imgs) + list(imgs)}
                 pending_imgs = []
