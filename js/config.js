@@ -13,4 +13,6 @@ window.GEO_CONFIG = {
   // Премиум сұрағанда оқушы жазатын байланыс (мысалы, WhatsApp сілтемесі). Бос болса, батырма көрсетілмейді.
   contact: "https://wa.me/77071997014?text=" + encodeURIComponent("Сәлеметсіз бе! GEO tanu сайтында премиум алғым келеді."),
   emailDomain: "phone.geotanu.app",
+  // Мұғалімнің «Құпия сөзді қалпына келтіру» батырмасы: functions/resetStudentPassword жарияланғанда true (Blaze тарифі керек)
+  passwordReset: false,
 };

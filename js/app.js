@@ -502,7 +502,7 @@
           <p>Тапсырма: <b>${rows.length}</b> · орташа: <b>${st.avg == null ? "—" : st.avg + "%"}</b> · қате сұрақ: <b>${st.mist}</b></p>
           <p>${premOf(u) ? `<span class="chip prem">★ Премиум · ${premOf(u).toLocaleDateString("kk-KZ")} дейін</span>` : `<span class="chip">Тегін</span>`}</p>
           <div class="seg"><button class="btn sm" data-act="prem" data-uid="${u.uid}" data-days="30">+30 күн</button><button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="365">+1 жыл</button>${premOf(u) ? `<button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="0">Премиумды өшіру</button>` : ""}</div>
-          <div class="seg"><button class="btn sm ghost" data-act="reset-pw" data-uid="${u.uid}">Құпия сөзді қалпына келтіру</button></div>
+          ${CFG.passwordReset ? `<div class="seg"><button class="btn sm ghost" data-act="reset-pw" data-uid="${u.uid}">Құпия сөзді қалпына келтіру</button></div>` : ""}
           <div id="pw-result"></div></div>
         <h2 class="sub">Тапсырмалар (үздік нәтиже)</h2>
         ${rows.length ? `<div class="list">${rows.map(r => `<div class="row"><span class="row-main"><b>${esc(r.title)}</b><small>${st.res.filter(x => x.id === r.id).length} рет тапсырды</small></span>

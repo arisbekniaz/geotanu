@@ -13,7 +13,8 @@ const fails = []; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") +
 const CONFIG = fs.readFileSync(path.join(REPO, "js/config.js"), "utf8") + `
 window.GEO_CONFIG.firebase = { apiKey: "demo-key", authDomain: "${PROJECT}.firebaseapp.com", projectId: "${PROJECT}" };
 window.GEO_CONFIG.emulator = { host: "127.0.0.1", auth: 9099, firestore: 8088, functions: 5001 };
-window.GEO_CONFIG.contact = "https://wa.me/77000000000";`;
+window.GEO_CONFIG.contact = "https://wa.me/77000000000";
+window.GEO_CONFIG.passwordReset = true;`;
 
 const rest = async (method, url, body) => (await fetch(url, { method, headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: body && JSON.stringify(body) })).json();
 const docUrl = p => `${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${p}`;

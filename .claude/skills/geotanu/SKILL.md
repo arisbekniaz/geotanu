@@ -35,6 +35,12 @@ python3 -E tools/grade/build.py 7 content/sources/g7 . && node tools/build_publi
 Формат: қалың «N-тақырып: …» → тест; сұрақ + A)–D); тақырып соңында жауап кестесі (нөмір / әріп). «1,2.» ашық сұрақтар
 автотексерілмейді — қосылмайды (есепте саны). Әр бөлімнің 1-тесті тегін (`free.json` → `topicFirstN`).
 
+## Құпия сөзді қалпына келтіру — КЕЙІНГЕ ҚАЛДЫРЫЛҒАН (2026-11-28)
+Код дайын, эмуляторда тексерілген: `functions/index.js` (resetStudentPassword, europe-west3), кабинеттегі батырма,
+профильде құпия сөзді өзгерту (жұмыс істеп тұр). Қосу үшін: мұғалім Firebase-ті Blaze тарифіне ауыстырады (+$1 бюджет
+ескертуі) және терминалда `firebase login` жасайды → `firebase deploy --only functions --project geotanu-dc316` →
+`js/config.js`-те `passwordReset: true` → тірі сайтта тексеру.
+
 ## Айлық тесттер (`content/ailyq.js`)
 Бастапқы файлдар `tools/sources/ailyq/` (a1…aN.docx + answers.docx) — **git-ке кірмейді** (репо публичный).
 ```bash
