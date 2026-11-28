@@ -9,13 +9,14 @@ const ROOT = path.resolve(__dirname, "..");
 const C = p => path.join(ROOT, "content", p);
 const FREE = JSON.parse(fs.readFileSync(path.join(__dirname, "free.json"), "utf8"));
 
-global.window = { GEO_MOCKS: [], GEO_MINI: [] };
+global.window = { GEO_MOCKS: [], GEO_MINI: [], GEO_TOPICS: [] };
 const load = f => { const code = fs.readFileSync(C(f), "utf8"); new Function("window", code)(global.window); };
 load("ailyq.js");
 const miniFiles = fs.readdirSync(path.join(ROOT, "content")).filter(f => /^mini.*\.js$/.test(f))
   .sort((a, b) => (a === "mini.js" ? -1 : b === "mini.js" ? 1 : 0));
 const order = FREE.miniOrder;
 miniFiles.forEach(load);
+fs.readdirSync(path.join(ROOT, "content")).filter(f => /^grade-\d+\.js$/.test(f)).sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6))).forEach(load);
 const MINI = window.GEO_MINI.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 
 const maxPoints = q => (q.type === "multi" ? 2 : q.type === "match" ? q.items.length : 1);
@@ -30,13 +31,19 @@ function split(x, kind, free) {
 }
 
 const mocks = window.GEO_MOCKS.map(x => split(x, "mock", FREE.mocks.includes(x.id)));
+// Тақырыптық: әр бөлімнің алғашқы topicFirstN тесті тегін
+const topics = window.GEO_TOPICS.map(t => ({ ...t, sections: t.sections.map(sec => ({ ...sec,
+  tests: sec.tests.map((x, i) => split(x, "topic", i < (FREE.topicFirstN ?? 1) || (FREE.topics || []).includes(x.id))) })) }));
 const minis = MINI.map(t => ({ ...t, tasks: t.tasks.map((x, i) => split(x, "mini", i < FREE.miniFirstN || FREE.mini.includes(x.id))) }));
 
 const head = "// АВТОМАТТЫ ЖАСАЛҒАН: tools/build_public.js (дереккөзі content/ — git-ке кірмейді). Қолмен өзгертпе.\n";
 fs.writeFileSync(path.join(ROOT, "js/data/ailyq.js"), head + "window.GEO_MOCKS = (window.GEO_MOCKS || []).concat(" + JSON.stringify(mocks) + ");\n");
+fs.writeFileSync(path.join(ROOT, "js/data/topics.js"), head + "window.GEO_TOPICS = " + JSON.stringify(topics) + ";\n");
 fs.writeFileSync(path.join(ROOT, "js/data/mini.js"), head + "window.GEO_MINI = " + JSON.stringify(minis) + ";\n");
 fs.writeFileSync(C("premium.json"), JSON.stringify({ built: new Date().toISOString(), items: premium }));
 const cnt = (arr, f) => arr.filter(f).length;
 console.log(`Айлық тесттер: ${cnt(mocks, x => !x.locked)} тегін, ${cnt(mocks, x => x.locked)} премиум`);
 console.log(`Мини: ${minis.reduce((s, t) => s + cnt(t.tasks, x => !x.locked), 0)} тегін, ${minis.reduce((s, t) => s + cnt(t.tasks, x => x.locked), 0)} премиум`);
+const tt = topics.flatMap(t => t.sections.flatMap(s => s.tests));
+console.log(`Тақырыптық: ${cnt(tt, x => !x.locked)} тегін, ${cnt(tt, x => x.locked)} премиум`);
 console.log(`content/premium.json: ${premium.length} тапсырма, ${(fs.statSync(C("premium.json")).size / 1024).toFixed(0)} KB`);

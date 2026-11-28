@@ -88,6 +88,8 @@ const tryInPage = (p, fn) => p.evaluate(async fn => {
   ok(udoc.fields.phone.stringValue === "77011112233", "телефон 7… форматында сақталды");
 
   console.log("3. Премиум жабық, ережелер");
+  await s.goto(BASE + "#/test/topic/g7-1-2"); await s.waitForSelector(".locked");
+  ok(true, "7 сынып премиум тақырыбы жабық");
   await s.goto(BASE + "#/start/ailyq-2"); await s.waitForSelector(".locked");
   ok(true, "ailyq-2 — премиум карточкасы");
   if (SHOTS) await s.screenshot({ path: SHOTS + "/locked.png" });
@@ -126,6 +128,9 @@ const tryInPage = (p, fn) => p.evaluate(async fn => {
   await s.goto(BASE + "#/test/mini/atm-3"); await s.waitForSelector(".q-card");
   const qs3 = await qsOf(s, "mini", "atm-3"); const r3 = await answerAll(s, qs3);
   ok(/^(\d+)\/\1$/.test(r3), `atm-3 премиум мини: ${r3}`);
+  await s.goto(BASE + "#/test/topic/g7-5-5"); await s.waitForSelector(".q-card");
+  const qs5 = await s.evaluate(() => window.GEO_TOPICS[0].sections[4].tests[4].questions); const r5 = await answerAll(s, qs5);
+  ok(/^(\d+)\/\1$/.test(r5), `7 сынып, 5-бөлім, теңіз ағыстары (премиум тақырыптық): ${r5}`);
   await s.goto(BASE + "#/rating"); await s.waitForSelector(".row.me");
   ok(/Айгерім/.test(await s.textContent(".row.me")), "рейтингте өзі белгіленген");
   if (SHOTS) await s.screenshot({ path: SHOTS + "/rating.png", fullPage: true });

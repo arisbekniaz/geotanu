@@ -12,17 +12,19 @@
   const $app = document.getElementById("app");
 
   // ---------- Деректер ----------
+  // Тақырыптық тесттер: сынып → бөлімдер → тесттер (немесе тақырып → тесттер)
+  const topicTests = t => (t.sections ? t.sections.flatMap(s => s.tests) : t.tests || []);
   // Әр сұраққа тұрақты id: <testId>-q<N> (қатемен жұмыс осы id арқылы)
   function prep(test) {
     (test.questions || []).forEach((q, i) => { if (!q.id) q.id = `${test.id}-q${i + 1}`; });
     return test;
   }
-  TOPICS.forEach(t => t.tests.forEach(prep));
+  TOPICS.forEach(t => topicTests(t).forEach(prep));
   MINI.forEach(t => t.tasks.forEach(prep));
   MOCKS.forEach(prep);
   const QBYID = {};
   function indexQuestions() {
-    TOPICS.forEach(t => t.tests.forEach(x => (x.questions || []).forEach(q => (QBYID[q.id] = q))));
+    TOPICS.forEach(t => topicTests(t).forEach(x => (x.questions || []).forEach(q => (QBYID[q.id] = q))));
     MOCKS.forEach(x => (x.questions || []).forEach(q => (QBYID[q.id] = q)));
     MINI.forEach(t => t.tasks.forEach(x => (x.questions || []).forEach(q => (QBYID[q.id] = q))));
   }
@@ -34,12 +36,13 @@
   function mergePremium(items) {
     const byId = {}; items.forEach(it => (byId[it.id] = it));
     const fill = x => { const it = byId[x.id]; if (it && x.locked) { x.questions = it.questions; delete x.locked; prep(x); } };
-    MOCKS.forEach(fill); MINI.forEach(t => t.tasks.forEach(fill));
+    MOCKS.forEach(fill); MINI.forEach(t => t.tasks.forEach(fill)); TOPICS.forEach(t => topicTests(t).forEach(fill));
     indexQuestions();
   }
 
   const findTopic = id => TOPICS.find(t => t.id === id);
-  const findTopicTest = id => { for (const t of TOPICS) { const x = t.tests.find(x => x.id === id); if (x) return x; } };
+  const findTopicTest = id => { for (const t of TOPICS) { const x = topicTests(t).find(x => x.id === id); if (x) return x; } };
+  const topicOf = x => TOPICS.find(t => topicTests(t).includes(x));
   const findMock = id => MOCKS.find(x => x.id === id);
   const findMap = id => MAPS.find(x => x.id === id);
   const findMini = id => MINI.find(t => t.id === id);
@@ -122,7 +125,7 @@
     const acc = !cloud.enabled ? "" : authed()
       ? `<a class="acc" href="#/me" title="Профиль">${esc((cloud.profile.name || "?").trim().charAt(0).toUpperCase())}</a>`
       : `<a class="btn sm" href="#/login">Кіру</a>`;
-    const nav = cloud.enabled && !authed() ? "" : `<nav class="nav"><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a>${cloud.enabled ? `<a href="#/rating">Рейтинг</a>` : ""}${cloud.enabled && cloud.isTeacher() ? `<a href="#/teacher">Кабинет</a>` : ""}</nav>`;
+    const nav = cloud.enabled && !authed() ? "" : `<nav class="nav"><a href="#/topics">Тақырыптық</a><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a>${cloud.enabled ? `<a href="#/rating">Рейтинг</a>` : ""}${cloud.enabled && cloud.isTeacher() ? `<a href="#/teacher">Кабинет</a>` : ""}</nav>`;
     return `<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
       ${nav}${acc}</header>
       <main class="wrap">${inner}</main>`;
@@ -141,7 +144,7 @@
         <div class="hero-cta"><a class="btn" href="#/mocks">Тест бастау</a><a class="btn ghost" href="#/topics">Тақырыптар</a></div>
       </section>
       <section class="grid4">
-        <a class="tile" href="#/topics"><span class="tile-ic">📚</span><b>Тақырыптық тест</b><small>${TOPICS.length} тақырып</small></a>
+        <a class="tile" href="#/topics"><span class="tile-ic">📚</span><b>Тақырыптық тест</b><small>${TOPICS.map(t => t.title).join(", ") || "жақында"} · ${TOPICS.reduce((s, t) => s + topicTests(t).length, 0)} тест</small></a>
         <a class="tile" href="#/mocks"><span class="tile-ic">📝</span><b>Айлық тесттер</b><small>${MOCKS.length} нұсқа · ҰБТ форматы</small></a>
         <a class="tile" href="#/mini"><span class="tile-ic">🧩</span><b>Мини тапсырмалар</b><small>${MINI.length} тақырып · ${MINI.reduce((s, t) => s + t.tasks.length, 0)} тапсырма</small></a>
         <a class="tile" href="#/maps"><span class="tile-ic">🗺️</span><b>Картамен жұмыс</b><small>${MAPS.length} карта</small></a>
@@ -160,17 +163,17 @@
     return shell(`${h1("Тақырыптық", "тесттер")}
       <div class="list">${TOPICS.map(t => `
         <a class="row" href="#/topic/${t.id}"><span class="row-ic">${t.icon || "📘"}</span>
-          <span class="row-main"><b>${esc(t.title)}</b><small>${plural(t.tests.length, "тест")}</small></span><span class="row-go">›</span></a>`).join("")}
+          <span class="row-main"><b>${esc(t.title)}</b><small>${t.sections ? plural(t.sections.length, "бөлім") + " · " : ""}${plural(topicTests(t).length, "тест")} · ${topicTests(t).filter(x => bestResult(x.id)).length} орындалды</small></span><span class="row-go">›</span></a>`).join("")}
       </div>`, "#/");
   }
 
   function viewTopic(id) {
     const t = findTopic(id); if (!t) return viewNotFound();
+    const row = x => `<a class="row" href="#/test/topic/${x.id}"><span class="row-main"><b>${esc(x.title)}</b>
+          <small>${plural(qCount(x), "сұрақ")} · ${maxOf(x)} балл</small></span>${badge(x.id, x)}<span class="row-go">›</span></a>`;
+    const groups = t.sections || [{ title: "", tests: t.tests }];
     return shell(`${h1(esc(t.title))}
-      <div class="list">${t.tests.map(x => `
-        <a class="row" href="#/test/topic/${x.id}"><span class="row-main"><b>${esc(x.title)}${x.demo ? ' <span class="chip demo">демо</span>' : ""}</b>
-          <small>${plural(x.questions.length, "сұрақ")}</small></span>${badge(x.id)}<span class="row-go">›</span></a>`).join("")}
-      </div>`, "#/topics");
+      ${groups.map(g => `${g.title ? `<h2 class="sub">${esc(g.title)}</h2>` : ""}<div class="list">${g.tests.map(row).join("")}</div>`).join("")}`, "#/topics");
   }
 
   function viewMocks() {
@@ -245,7 +248,7 @@
 
   function startRun(kind, id, minutes) {
     let src, title, back;
-    if (kind === "topic") { src = findTopicTest(id); back = "#/topics"; if (src) { const t = TOPICS.find(t => t.tests.includes(src)); back = `#/topic/${t.id}`; title = `${t.title} — ${src.title}`; } }
+    if (kind === "topic") { src = findTopicTest(id); back = "#/topics"; if (src) { const t = topicOf(src); back = `#/topic/${t.id}`; title = `${t.title} — ${src.title}`; } }
     else if (kind === "mini") { const [t, x] = findMiniTask(id); src = x; if (x) { back = `#/mini/${t.id}`; title = `${t.title} — ${x.title}`; } }
     else if (kind === "mock") { src = findMock(id); back = "#/mocks"; title = src && src.title; }
     else if (kind === "mistakes") {
@@ -544,7 +547,10 @@
       // #/test/<kind>/<id>[/<минут>] — жаңа тест; ағымдағы тест болса, соны жалғастырамыз
       if (!(run && !run.done && run.kind === p1 && (run.id === p2 || p1 === "mistakes"))) {
         const ok = startRun(p1, p2, p3);
-        if (ok === "locked") { const x = p1 === "mock" ? findMock(p2) : findMiniTask(p2)[1]; $app.innerHTML = viewLocked(x, p1 === "mock" ? "#/mocks" : `#/mini/${findMiniTask(p2)[0].id}`); return; }
+        if (ok === "locked") {
+          const x = p1 === "mock" ? findMock(p2) : p1 === "topic" ? findTopicTest(p2) : findMiniTask(p2)[1];
+          const back = p1 === "mock" ? "#/mocks" : p1 === "topic" ? `#/topic/${topicOf(x).id}` : `#/mini/${findMiniTask(p2)[0].id}`;
+          $app.innerHTML = viewLocked(x, back); return; }
         if (!ok) { $app.innerHTML = viewNotFound(); return; }
       }
       html = viewRun();

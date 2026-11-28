@@ -42,12 +42,15 @@ async function finish(p) {
   p.on('response', r => { if (r.status() >= 400) bad.push(r.status() + ' ' + r.url()); });
   // Тест үшін ағымдағы сұрақтарды беретін ілмек (сайттың өз кодына әсер етпейді)
   await p.addInitScript(() => { window.__run_qs = () => JSON.parse(JSON.stringify(window.__lastQs || [])); });
+  // Аккаунтсыз режим: Firebase конфигін өшіреміз (нағыз базаға тимейді)
+  const CFG = require("fs").readFileSync(require("path").join(__dirname, "../js/config.js"), "utf8") + "\nwindow.GEO_CONFIG.firebase = null;";
+  await ctx.route("**/js/config.js*", r => r.fulfill({ contentType: "application/javascript", body: CFG }));
   await p.goto(BASE);
   await p.evaluate(() => localStorage.clear());
   if (SHOTS) await p.screenshot({ path: SHOTS + '/home.png', fullPage: true });
 
   const data = await p.evaluate(() => ({
-    topics: window.GEO_TOPICS.map(t => t.tests.filter(x => !x.locked).map(x => ({ id: x.id, qs: x.questions }))).flat(),
+    topics: window.GEO_TOPICS.flatMap(t => (t.sections ? t.sections.flatMap(s => s.tests) : t.tests)).filter(x => !x.locked).map(x => ({ id: x.id, qs: x.questions })),
     mocks: window.GEO_MOCKS.filter(x => !x.locked).map(x => ({ id: x.id, qs: x.questions })),
     maps: window.GEO_MAPS.map(m => ({ id: m.id, zones: m.zones })),
     minis: (window.GEO_MINI || []).flatMap(t => t.tasks.filter(x => !x.locked).map(x => ({ id: x.id, qs: x.questions }))),
