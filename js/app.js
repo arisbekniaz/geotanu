@@ -139,9 +139,9 @@
     return shell(`
       <section class="hero">
         <p class="kicker">Географиядан ҰБТ-ға дайындық</p>
-        <h1 class="hero-title">Картаны біл —<br><em>ҰБТ-ны жең</em></h1>
-        <p class="lead">ҰБТ форматындағы айлық тесттер, картамен жұмыс және қатемен жұмыс. Телефоннан да ыңғайлы.</p>
-        <div class="hero-cta"><a class="btn" href="#/mocks">Тест бастау</a><a class="btn ghost" href="#/topics">Тақырыптар</a></div>
+        <h1 class="hero-title">Географияны тануды —<br><em>бізбен баста</em></h1>
+        <p class="lead">ҰБТ-ға жүйелі дайындалуы үшін: сынама тесттері, тақырыптық тесттер, картамен жұмыс, тапсырмалар және қатемен жұмыс бөлімдері бар.</p>
+        <div class="hero-cta"><a class="btn" href="#/mocks">Сынама тестті бастау</a></div>
       </section>
       <section class="grid4">
         <a class="tile" href="#/topics"><span class="tile-ic">📚</span><b>Тақырыптық тест</b><small>${TOPICS.map(t => t.title).join(", ") || "жақында"} · ${TOPICS.reduce((s, t) => s + topicTests(t).length, 0)} тест</small></a>
@@ -381,8 +381,8 @@
     return shell(`
       <section class="hero">
         <p class="kicker">Географиядан ҰБТ-ға дайындық</p>
-        <h1 class="hero-title">Картаны біл —<br><em>ҰБТ-ны жең</em></h1>
-        <p class="lead">ҰБТ форматындағы айлық тесттер, мини тапсырмалар, картамен жұмыс және қатемен жұмыс. Нәтижең сақталады, рейтингке қатысасың.</p>
+        <h1 class="hero-title">Географияны тануды —<br><em>бізбен баста</em></h1>
+        <p class="lead">ҰБТ-ға жүйелі дайындалуы үшін: сынама тесттері, тақырыптық тесттер, картамен жұмыс, тапсырмалар және қатемен жұмыс бөлімдері бар.</p>
         <div class="hero-cta"><a class="btn" href="#/register">Тіркелу</a><a class="btn ghost" href="#/login">Кіру</a></div>
       </section>
       <section class="grid4">
