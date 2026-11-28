@@ -126,9 +126,24 @@
       ? `<a class="acc" href="#/me" title="Профиль">${esc((cloud.profile.name || "?").trim().charAt(0).toUpperCase())}</a>`
       : `<a class="btn sm" href="#/login">Кіру</a>`;
     const nav = cloud.enabled && !authed() ? "" : `<nav class="nav"><a href="#/topics">Тақырыптық</a><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a>${cloud.enabled ? `<a href="#/rating">Рейтинг</a>` : ""}${cloud.enabled && cloud.isTeacher() ? `<a href="#/teacher">Кабинет</a>` : ""}</nav>`;
-    return `<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
-      ${nav}${acc}</header>
+    const cur = "#/" + (location.hash.replace(/^#\/?/, "").split("/")[0] || "");
+    const navOn = nav.replace(/href="(#\/[a-z]+)"/g, (m, h) => (cur.startsWith(h) || (h === "#/topics" && cur === "#/topic") || (h === "#/mocks" && cur === "#/start") ? `${m} class="on"` : m));
+    return `${inAppBanner()}<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
+      ${acc}${navOn}</header>
       <main class="wrap">${inner}</main>`;
+  }
+  // Instagram / TikTok / Facebook ішкі браузері: кіру сақталмауы мүмкін → Chrome/Safari-де ашуға кеңес.
+  // WhatsApp пен Telegram — телефон қайда жіберсе, сонда ашыла береді (мұғалімнің шешімі).
+  function inAppBanner() {
+    const ua = navigator.userAgent || "";
+    if (!/Instagram|FBAN|FBAV|FB_IAB|FBIOS|TikTok|musical_ly|BytedanceWebview|trill_/i.test(ua) || /WhatsApp|Telegram/i.test(ua)) return "";
+    if (sessionStorage.getItem("geo_inapp_hide")) return "";
+    const url = location.href, android = /Android/i.test(ua);
+    const open = android
+      ? `<a class="btn sm" href="intent://${location.host}${location.pathname}${location.search}${location.hash}#Intent;scheme=https;package=com.android.chrome;end">Chrome-да ашу</a>`
+      : `<button class="btn sm" data-act="copy" data-text="${esc(url)}">Сілтемені көшіру</button>`;
+    return `<div class="inapp"><p><b>Сайт қолданба ішінде ашылды.</b> Кіруің сақталуы үшін ${android ? "Chrome-да" : "Safari-де (⋯ → «Safari-де ашу»)"} аш.</p>
+      <div class="seg">${open}<button class="btn sm ghost" data-act="inapp-close" aria-label="Жабу">✕</button></div></div>`;
   }
   const h1 = (a, b) => `<h1 class="title">${a} <em>${b || ""}</em></h1>`;
 
@@ -399,7 +414,7 @@
       <form class="card form" data-form="login">
         ${phoneInput}
         <label class="fld"><span>Құпия сөз</span><input name="password" type="password" autocomplete="current-password" required></label>
-        <p class="err" id="auth-err"></p>
+        <p class="err" id="auth-err">${authErr ? esc(authErr) : kickedMsg === "deleted" ? "Аккаунтың мұғалім тарапынан өшірілді. Қайта тіркелу үшін «Тіркел» бетін аш." : kickedMsg ? "Аккаунтыңа басқа құрылғыдан кірді, сондықтан осы жерден шығарылдың. Бір аккаунт бір уақытта бір құрылғыда ғана жұмыс істейді." : ""}</p>
         <button class="btn" type="submit">Кіру</button>
         <p class="muted">Аккаунтың жоқ па? <a href="#/register">Тіркел</a>.</p>
         ${CFG.contact ? `<p class="muted"><a href="${esc(CFG.contact.split("?")[0] + "?text=" + encodeURIComponent("Сәлеметсіз бе! GEO tanu сайтында құпия сөзімді ұмытып қалдым. Нөмірім: "))}" target="_blank" rel="noopener">Құпия сөзді ұмыттым</a> — мұғалімге жаз, ол уақытша құпия сөз береді.</p>` : `<p class="muted">Құпия сөзді ұмытсаң — мұғалімге жаз.</p>`}
@@ -502,6 +517,7 @@
           <p>Тапсырма: <b>${rows.length}</b> · орташа: <b>${st.avg == null ? "—" : st.avg + "%"}</b> · қате сұрақ: <b>${st.mist}</b></p>
           <p>${premOf(u) ? `<span class="chip prem">★ Премиум · ${premOf(u).toLocaleDateString("kk-KZ")} дейін</span>` : `<span class="chip">Тегін</span>`}</p>
           <div class="seg"><button class="btn sm" data-act="prem" data-uid="${u.uid}" data-days="30">+30 күн</button><button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="365">+1 жыл</button>${premOf(u) ? `<button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="0">Премиумды өшіру</button>` : ""}</div>
+          <div class="seg"><button class="btn sm danger" data-act="del-st" data-uid="${u.uid}">Оқушыны өшіру</button></div>
           ${CFG.passwordReset ? `<div class="seg"><button class="btn sm ghost" data-act="reset-pw" data-uid="${u.uid}">Құпия сөзді қалпына келтіру</button></div>` : ""}
           <div id="pw-result"></div></div>
         <h2 class="sub">Тапсырмалар (үздік нәтиже)</h2>
@@ -534,11 +550,20 @@
   let teacherQuery = "";
 
   // Кіру/шығу өзгергенде: прогресті ауыстыру, премиум мазмұнды жүктеу
+  let kickedMsg = false, premiumLoaded = false, authErr = "";
   async function afterAuth() {
     Object.keys(cache).forEach(k => delete cache[k]);
+    const why = cloud.enabled && cloud.takeKicked && cloud.takeKicked();
+    if (why) { kickedMsg = why; run = null; if (!/^#\/(login|register)?$/.test(location.hash)) location.hash = "#/login"; }
     useAccount();
+    // Премиум мазмұн жадта қалған, ал қазіргі аккаунт премиум емес (шығу / басқа аккаунт) — бетті таза күйде қайта ашамыз
+    if (premiumLoaded && !(authed() && cloud.isPremium())) {
+      if (why) sessionStorage.setItem("geo_kicked", why);   // хабар қайта жүктелгеннен кейін де көрінсін
+      if (!authed()) location.hash = why ? "#/login" : "#/";
+      location.reload(); return new Promise(() => {});
+    }
     if (authed() && cloud.isPremium()) {
-      try { mergePremium(await cloud.loadPremium()); } catch (e) { console.error("premium", e); }
+      try { mergePremium(await cloud.loadPremium()); premiumLoaded = true; } catch (e) { console.error("premium", e); }
     }
   }
 
@@ -621,6 +646,14 @@
         b.disabled = false;
       }).catch(e => { box.innerHTML = `<p class="err">${esc(cloud.errText(e))}</p>`; b.disabled = false; });
     }
+    else if (act === "del-st") {
+      const u = (cache.students && cache.students.data || []).find(x => x.uid === b.dataset.uid); if (!u) return;
+      if (!confirm(`${u.name} (${fmtPhone(u.phone)}) өшіріледі: профилі, нәтижелері, премиумы және рейтингтегі орны.\nБұл әрекетті қайтару мүмкін емес. Өшіреміз бе?`)) return;
+      b.disabled = true;
+      cloud.deleteStudent(u.uid).then(() => { cache.students.data = cache.students.data.filter(x => x.uid !== u.uid); location.hash = "#/teacher"; })
+        .catch(e => { alert(cloud.errText(e)); b.disabled = false; });
+    }
+    else if (act === "inapp-close") { sessionStorage.setItem("geo_inapp_hide", "1"); document.querySelector(".inapp")?.remove(); }
     else if (act === "copy") { navigator.clipboard && navigator.clipboard.writeText(b.dataset.text).then(() => { b.textContent = "Көшірілді ✓"; }); }
     else if (act === "logout") { cloud.logout().then(() => { location.hash = "#/"; }); }
     else if (act === "refresh") { delete cache[b.dataset.key]; rerender(); }
@@ -655,7 +688,8 @@
     const f = e.target.closest("[data-form]"); if (!f) return;
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f)), err = f.querySelector("#auth-err"), btn = f.querySelector("button[type=submit]");
-    const fail = m => { err.textContent = m; btn.disabled = false; };
+    const fail = m => { authErr = m; err.textContent = m; btn.disabled = false; };
+    kickedMsg = false; authErr = "";
     if (f.dataset.form === "passwd") {
       if (v.password !== v.password2) return fail("Жаңа құпия сөздер сәйкес емес.");
       btn.disabled = true; err.textContent = "";
@@ -670,7 +704,7 @@
     }
     btn.disabled = true; err.textContent = "";
     const go = f.dataset.form === "register" ? cloud.register(v) : cloud.login(v);
-    go.then(async () => { await afterAuth(); const to = sessionStorage.getItem("geo_after_login") || "#/"; sessionStorage.removeItem("geo_after_login");
+    go.then(async () => { kickedMsg = false; authErr = ""; await afterAuth(); const to = sessionStorage.getItem("geo_after_login") || "#/"; sessionStorage.removeItem("geo_after_login");
       if (location.hash === to) render(); else location.hash = to; })
       .catch(x => fail(x && x.code === "bad-phone" ? "Нөмірді +7 7XX XXX XX XX түрінде жаз." : cloud.errText(x)));
   });

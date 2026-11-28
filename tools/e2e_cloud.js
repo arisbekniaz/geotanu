@@ -32,10 +32,14 @@ async function register(p, name, phone, pass) {
   await p.fill("[name=name]", name); await p.type("[name=phone]", phone);
   await p.fill("[name=password]", pass); await p.fill("[name=password2]", pass);
   await p.click("button[type=submit]"); await p.waitForSelector(".acc");
+  // Тіркелгеннен кейінгі бағыттау аяқталсын (әйтпесе келесі goto-мен жарысады)
+  await p.waitForFunction(() => !sessionStorage.getItem("geo_after_login") && /^#?\/?$/.test(location.hash)); await p.waitForTimeout(300);
 }
 async function login(p, phone, pass) {
   await p.goto(BASE + "#/login"); await p.waitForSelector("[data-form=login]");
   await p.type("[name=phone]", phone); await p.fill("[name=password]", pass); await p.click("button[type=submit]");
+  await p.waitForFunction(() => !location.hash.startsWith("#/login") || document.getElementById("auth-err").textContent.length > 0).catch(() => {});
+  await p.waitForTimeout(300);
 }
 async function answerAll(p, qs) {
   for (let i = 0; i < qs.length; i++) {
@@ -173,7 +177,63 @@ const tryInPage = (p, fn) => p.evaluate(async fn => {
   await s2.goto(BASE + "#/mocks"); await s2.waitForSelector(".list");
   ok((await s2.$$eval(".chip.ok", x => x.length)) >= 2, "жаңа құпия сөзбен кірді, нәтижелер сақталған");
 
-  const errs = [g, s, t, dup, s2].flatMap(p => p.errs);
+  console.log("8. Бір аккаунт — бір құрылғы");
+  // s2 (телефон) кірген; енді сол оқушы басқа құрылғыдан (s3) кіреді → s2 шығарылуы керек
+  const s3 = await newPage(b);
+  await login(s3, S.phone, "NewPass99"); await s3.waitForSelector(".acc");
+  await s2.waitForSelector("[data-form=login]", { timeout: 15000 });
+  ok(/басқа құрылғыдан/.test(await s2.textContent("#auth-err")), "ескі құрылғы шығарылды: " + (await s2.textContent("#auth-err")).slice(0, 60));
+  if (SHOTS) await s2.screenshot({ path: SHOTS + "/kicked.png", fullPage: true });
+  await s2.reload(); await s2.waitForSelector("[data-form=login]");
+  ok(true, "қайта жүктегенде де ескі құрылғы кірмеген");
+  await s3.goto(BASE + "#/mocks"); await s3.waitForSelector(".list");
+  ok(await s3.$(".acc") !== null, "жаңа құрылғы жұмыс істеп тұр");
+  // Мұғалім екі құрылғыда қатар
+  const t2 = await newPage(b, true);
+  await login(t2, T.phone, T.pass); await t2.waitForSelector(".acc");
+  await t.goto(BASE + "#/teacher"); await t.waitForSelector("#st-list");
+  await t2.goto(BASE + "#/teacher"); await t2.waitForSelector("#st-list");
+  ok(true, "мұғалім компьютер мен телефоннан қатар кіре алады");
+  if (SHOTS) await t2.screenshot({ path: SHOTS + "/teacher-phone.png" });
+  ok(await tryInPage(s3, `await F.updateDoc(F.doc(db, "users", uid), { session: { id: "x", at: F.serverTimestamp(), role: "teacher" } });`) === "permission-denied", "сессия өрісіне артық дерек жазуға болмайды");
+
+  console.log("9. Оқушыны өшіру");
+  await t.goto(BASE + `#/teacher/s/${uid}`); await t.waitForSelector("[data-act=del-st]");
+  if (SHOTS) await t.screenshot({ path: SHOTS + "/student-card.png", fullPage: true });
+  t.once("dialog", d => d.accept());
+  await t.click("[data-act=del-st]"); await t.waitForFunction(() => location.hash === "#/teacher");
+  await t.waitForSelector("#st-list", { state: "attached" });
+  ok(!/Айгерім/.test(await t.textContent("#st-list")), "оқушы тізімнен жойылды");
+  await s3.waitForSelector("[data-form=login]", { timeout: 15000 });
+  ok(/өшірілді/.test(await s3.textContent("#auth-err")), "онлайн отырған оқушы шығарылды: " + (await s3.textContent("#auth-err")).slice(0, 50));
+  await login(s3, S.phone, "NewPass99"); await s3.waitForFunction(() => /өшірілген/.test(document.getElementById("auth-err").textContent)).catch(() => {});
+  ok(/өшірілген/.test(await s3.textContent("#auth-err")), "кіруге тырысса — «аккаунтың өшірілген»: " + (await s3.textContent("#auth-err")).slice(0, 70));
+  ok((await rest("GET", docUrl(`users/${uid}`))).error !== undefined, "профилі базадан өшті");
+  await register(s3, "Айгерім Жаңа", S.phone, "NewPass99");
+  await s3.goto(BASE + "#/mocks"); await s3.waitForSelector(".list");
+  const nOk = await s3.$$eval(".chip.ok", x => x.length), nPrem = await s3.$$eval(".chip.prem", x => x.length);
+  const prof = await s3.evaluate(() => window.GEO_CLOUD.profile && { name: window.GEO_CLOUD.profile.name, prem: !!window.GEO_CLOUD.profile.premiumUntil });
+  ok(nOk === 0 && nPrem > 0 && prof && prof.name === "Айгерім Жаңа" && !prof.prem, `сол нөмір+құпия сөзбен қайта тіркелді: таза аккаунт, премиумсыз (ok=${nOk}, prem=${nPrem}, ${JSON.stringify(prof)})`);
+  const other = await newPage(b);
+  await other.goto(BASE + "#/register"); await other.waitForSelector("[data-form=register]");
+  await other.fill("[name=name]", "Бөтен"); await other.type("[name=phone]", S.phone); await other.fill("[name=password]", "Wrong999"); await other.fill("[name=password2]", "Wrong999");
+  await other.click("button[type=submit]"); await other.waitForFunction(() => document.getElementById("auth-err").textContent.length > 0);
+  ok(/тіркелген/.test(await other.textContent("#auth-err")), "бөтен адам басқа құпия сөзбен ол нөмірді ала алмайды");
+
+  console.log("10. Қолданба ішіндегі браузер");
+  const mk = async ua => { const c = await b.newContext({ ...devices["Pixel 7"], userAgent: ua });
+    await c.route("**/js/config.js*", r => r.fulfill({ contentType: "application/javascript", body: CONFIG }));
+    const p = await c.newPage(); await p.goto(BASE + "#/"); await p.waitForSelector(".hero"); return p; };
+  const ig = await mk("Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36 Instagram 312.0.0.34.111 Android");
+  ok(/intent:\/\/.*package=com\.android\.chrome/.test(await ig.getAttribute(".inapp a.btn", "href") || ""), "Instagram (Android): «Chrome-да ашу»");
+  if (SHOTS) await ig.screenshot({ path: SHOTS + "/inapp.png" });
+  await ig.click("[data-act=inapp-close]"); ok(!(await ig.$(".inapp")), "кеңесті жабуға болады");
+  const ios = await mk("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0]");
+  ok(/көшіру/.test(await ios.textContent(".inapp")), "Facebook (iPhone): «Сілтемені көшіру»");
+  const wa = await mk("Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 WhatsApp/2.24");
+  ok(!(await wa.$(".inapp")), "WhatsApp — кеңес жоқ");
+
+  const errs = [g, s, t, dup, s2, s3, t2, other].flatMap(p => p.errs);
   ok(!errs.length, "беттерде JS қатесі жоқ " + (errs.length ? JSON.stringify(errs.slice(0, 3)) : ""));
   console.log(fails.length ? "FAIL\n" + fails.join("\n") : "ALL OK");
   await b.close(); process.exit(fails.length ? 1 : 0);

@@ -38,6 +38,7 @@ if (!CFG.firebase) {
   const errText = e => {
     const c = (e && e.code) || "";
     if (c.includes("email-already-in-use")) return "Бұл нөмір тіркелген. «Кіру» бетінен кір.";
+    if (c === "deleted") return "Аккаунтың өшірілген. «Тіркелу» бетінен сол нөмір мен сол құпия сөзбен қайта тіркел.";
     if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found")) return "Нөмір немесе құпия сөз қате.";
     if (c.includes("weak-password")) return "Құпия сөз кемінде 6 таңбадан тұруы керек.";
     if (c.includes("too-many-requests")) return "Тым көп әрекет. Біраз уақыттан кейін қайталап көр.";
@@ -49,6 +50,43 @@ if (!CFG.firebase) {
   };
 
   const state = { user: null, profile: null };
+
+  // ---- Бір аккаунт — бір белсенді құрылғы (оқушылар; мұғалімге шектеу жоқ) ----
+  // Кірген сайын жаңа сессия id жазылады; басқа құрылғыдағы ескі сессия мұны байқап, өзі шығады.
+  const SESS = "geo_session";
+  // signedHere: осы бетте кіру/тіркелу батырмасымен кірді — сессияны login()/register() өзі жазады,
+  // сондықтан бет ашылғандағы тексеріс (checkSession) тек бұрыннан сақталған кіруге қолданылады
+  let unwatch = null, loggingIn = false, signedHere = false;
+  const isTeacherDoc = p => p && p.role === "teacher";
+  async function claimSession(uid) {
+    const id = (crypto.randomUUID && crypto.randomUUID()) || String(Math.random()).slice(2) + Date.now();
+    localStorage.setItem(SESS, id);
+    await F.updateDoc(F.doc(fs, "users", uid), { session: { id, at: F.serverTimestamp() } });
+  }
+  async function kicked(why = "device") {
+    signedHere = false;
+    sessionStorage.setItem("geo_kicked", why);
+    localStorage.removeItem(SESS);
+    if (unwatch) { unwatch(); unwatch = null; }
+    await A.signOut(auth);
+  }
+  function watch(uid) {
+    if (unwatch) unwatch();
+    unwatch = F.onSnapshot(F.doc(fs, "users", uid), snap => {
+      if (snap.metadata.hasPendingWrites) return;   // тек сервер растаған деректер (өз жазбамыздың «алдын ала» көрінісі емес)
+      const d = snap.data();
+      if (!d) { if (snap.exists() === false && state.profile && !isTeacherDoc(state.profile)) kicked("deleted"); return; }
+      state.profile = { ...state.profile, ...d };
+      if (!isTeacherDoc(d) && d.session && d.session.id !== localStorage.getItem(SESS)) kicked();
+    }, () => {});
+  }
+  // Бет ашылғанда (бұрын кірген құрылғы): сессия сәйкес келмесе — шығарамыз
+  async function checkSession(u, profile) {
+    if (isTeacherDoc(profile)) { watch(u.uid); return true; }
+    if (!profile.session) { await claimSession(u.uid); watch(u.uid); return true; }   // ескі аккаунттар
+    if (profile.session.id !== localStorage.getItem(SESS)) { await kicked(); return false; }
+    watch(u.uid); return true;
+  }
   let saveTimer = null, pending = null;
 
   async function loadProfile(u) {
@@ -65,20 +103,40 @@ if (!CFG.firebase) {
     isPremium: () => !!state.profile && (state.profile.role === "teacher" ||
       (state.profile.premiumUntil && state.profile.premiumUntil.toMillis() > Date.now())),
 
+    // loggingIn: кіру/тіркелу кезінде onAuthStateChanged сессияны тексермейді — оны осы функциялар өзі жазады
     async register({ name, phone, password }) {
       const p = normPhone(phone); if (!p) throw { code: "bad-phone" };
-      const cred = await A.createUserWithEmailAndPassword(auth, emailOf(p), password);
-      const profile = { name: String(name).trim().slice(0, 60), phone: p, role: "student", premiumUntil: null,
-        createdAt: F.serverTimestamp(), progress: { results: [], mistakes: {}, maps: {} } };
-      await F.setDoc(F.doc(fs, "users", cred.user.uid), profile);
-      state.user = cred.user; state.profile = await loadProfile(cred.user);
-      return state.profile;
+      loggingIn = true; signedHere = true;
+      try {
+        let cred;
+        try { cred = await A.createUserWithEmailAndPassword(auth, emailOf(p), password); }
+        catch (e) {
+          // Нөмір тіркелген, бірақ мұғалім профильді өшірген болса — сол құпия сөзбен қайта тіркелуге болады
+          if (!String(e.code).includes("email-already-in-use")) throw e;
+          try { cred = await A.signInWithEmailAndPassword(auth, emailOf(p), password); } catch (_) { throw e; }
+          if (await loadProfile(cred.user)) { await A.signOut(auth); throw e; }
+        }
+        const profile = { name: String(name).trim().slice(0, 60), phone: p, role: "student", premiumUntil: null,
+          createdAt: F.serverTimestamp(), progress: { results: [], mistakes: {}, maps: {} } };
+        await F.setDoc(F.doc(fs, "users", cred.user.uid), profile);
+        await claimSession(cred.user.uid);
+        state.user = cred.user; state.profile = await loadProfile(cred.user);
+        watch(cred.user.uid);
+        return state.profile;
+      } finally { loggingIn = false; }
     },
     async login({ phone, password }) {
       const p = normPhone(phone); if (!p) throw { code: "bad-phone" };
-      const cred = await A.signInWithEmailAndPassword(auth, emailOf(p), password);
-      state.user = cred.user; state.profile = await loadProfile(cred.user);
-      return state.profile;
+      loggingIn = true; signedHere = true;
+      try {
+        const cred = await A.signInWithEmailAndPassword(auth, emailOf(p), password);
+        let prof = await loadProfile(cred.user);
+        if (!prof) { await A.signOut(auth); throw { code: "deleted" }; }
+        if (prof && !isTeacherDoc(prof)) { await claimSession(cred.user.uid); prof = await loadProfile(cred.user); }
+        state.user = cred.user; state.profile = prof;
+        watch(cred.user.uid);
+        return state.profile;
+      } finally { loggingIn = false; }
     },
     // Оқушы өз құпия сөзін өзгертеді (ағымдағысын растап)
     async changePassword(current, next) {
@@ -86,7 +144,16 @@ if (!CFG.firebase) {
       await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, current));
       await A.updatePassword(u, next);
     },
-    async logout() { await api.flush(); await A.signOut(auth); state.user = null; state.profile = null; },
+    async logout() { signedHere = false; await api.flush(); if (unwatch) { unwatch(); unwatch = null; } localStorage.removeItem(SESS); await A.signOut(auth); state.user = null; state.profile = null; },
+    // Басқа құрылғыдан кіргендіктен осы жерден шығарылды ма (бір рет көрсетіледі)
+    takeKicked() { const k = sessionStorage.getItem("geo_kicked"); sessionStorage.removeItem("geo_kicked"); return k; },
+    // Мұғалім: оқушыны өшіру (профиль, прогресс, соңғы 12 айдағы рейтинг). Кіру логинін өшіру — сервер функциясымен (Blaze).
+    async deleteStudent(uid) {
+      const b = F.writeBatch(fs);
+      for (let i = 0; i < 12; i++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); b.delete(F.doc(fs, "rating", d.toISOString().slice(0, 7), "users", uid)); }
+      b.delete(F.doc(fs, "users", uid));
+      await b.commit();
+    },
 
     // Прогресс: жиі өзгереді — 1,5 с кідіріспен жазамыз; flush() — дереу
     saveProgress(progress, rating) {
@@ -146,7 +213,13 @@ if (!CFG.firebase) {
   A.onAuthStateChanged(auth, async u => {
     const first = !window.GEO_CLOUD;
     state.user = u;
-    try { state.profile = u ? await loadProfile(u) : null; } catch (e) { state.profile = null; console.error(e); }
+    try {
+      state.profile = u ? await loadProfile(u) : null;
+      // Кіру/тіркелу батырмасынан келген өзгерісте сессияны login()/register() өзі жазады
+      // Аккаунт бар, профиль жоқ (мұғалім өшірген) — шығарамыз
+      if (u && !state.profile && !loggingIn && !signedHere) { await kicked("deleted"); return; }
+      if (u && state.profile && !loggingIn && !signedHere && !(await checkSession(u, state.profile))) return;
+    } catch (e) { state.profile = null; console.error(e); }
     window.GEO_CLOUD = api;
     window.dispatchEvent(new Event(first ? "geo-cloud" : "geo-auth"));
   });

@@ -21,13 +21,16 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 60
         && request.resource.data.phone is string && request.resource.data.phone.matches('77[0-9]{9}')
         && request.resource.data.phone + '@phone.geotanu.app' == request.auth.token.email;
-      // Оқушы: тек прогресс пен уақыт белгісі
+      // Оқушы: тек прогресс, уақыт белгісі және белсенді құрылғы сессиясы
       allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress', 'updatedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress', 'updatedAt', 'session'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['session'])
+            || (request.resource.data.session.keys().hasOnly(['id', 'at']) && request.resource.data.session.id is string));
       // Мұғалім: премиум мерзімі мен аты
       allow update: if isTeacher()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['premiumUntil', 'name']);
-      allow delete: if false;
+      // Мұғалім оқушыны өшіре алады (мұғалімді — жоқ)
+      allow delete: if isTeacher() && resource.data.role != 'teacher';
     }
 
     match /rating/{month}/users/{uid} {
@@ -35,6 +38,7 @@ service cloud.firestore {
       allow write: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name', 'score', 'tests', 'updatedAt'])
         && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000;
+      allow delete: if isTeacher();
     }
 
     match /content/{id} {
