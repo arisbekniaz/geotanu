@@ -1,9 +1,18 @@
+/* Шрифт: Palatino. Apple/Windows-та жүйедегі Palatino (жүктелмейді), қалғанында (Android) — P052,
+   URW-дің ашық Palatino-клоны (fonts/, AGPL-3, лицензиясы fonts/COPYING-P052.txt). Қазақ әріптері бар. */
+@font-face { font-family: "GEO Palatino"; font-weight: 400; font-style: normal; font-display: swap;
+  src: local("Palatino-Roman"), local("Palatino"), local("Palatino Linotype"), local("PalatinoLinotype-Roman"), url("../fonts/P052-Roman.woff2") format("woff2"); }
+@font-face { font-family: "GEO Palatino"; font-weight: 700; font-style: normal; font-display: swap;
+  src: local("Palatino-Bold"), local("Palatino Linotype Bold"), local("PalatinoLinotype-Bold"), url("../fonts/P052-Bold.woff2") format("woff2"); }
+@font-face { font-family: "GEO Palatino"; font-weight: 400; font-style: italic; font-display: swap;
+  src: local("Palatino-Italic"), local("Palatino Linotype Italic"), local("PalatinoLinotype-Italic"), url("../fonts/P052-Italic.woff2") format("woff2"); }
+
 /* GEO tanu — брэнд түстері (geo-lesson-deck): қою жасыл / ашық жасыл / сары «ҰБТ» */
 :root {
   --g900: #1E4D2B; --g500: #7CB342; --g100: #E6EFDF; --bg: #F3F6F1; --card: #FFFFFF;
   --ink: #1D1D1D; --mute: #5F5F5F; --line: #DCE3D6;
   --ok: #2E7D32; --bad: #C62828; --mid: #F9A825;
-  --font: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", P052, "Noto Serif", Georgia, serif;
+  --font: "GEO Palatino", Palatino, "Palatino Linotype", "Book Antiqua", "Noto Serif", Georgia, serif;
   --r: 14px; --sh: 0 1px 2px rgba(30,77,43,.06), 0 4px 16px rgba(30,77,43,.06);
 }
 * { box-sizing: border-box; }
