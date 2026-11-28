@@ -172,3 +172,7 @@ a.row:hover { border-color: var(--g500); }
 .tabs a { padding: 8px 14px; border-radius: 10px; background: var(--card); text-decoration: none; font-weight: 600; font-size: 14px; box-shadow: var(--sh); }
 .tabs a.on { background: var(--g900); color: #fff; }
 code { background: var(--g100); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+.ok-msg { color: var(--ok); font-weight: 600; margin: 0; }
+.pw-box { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--g100); }
+.pw-box p { margin: 4px 0; }
+.pw { font-size: 26px; font-weight: 700; letter-spacing: .06em; color: var(--g900); }

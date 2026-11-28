@@ -12,7 +12,7 @@ const REPO = path.resolve(__dirname, "..");
 const fails = []; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fails.push(m); };
 const CONFIG = fs.readFileSync(path.join(REPO, "js/config.js"), "utf8") + `
 window.GEO_CONFIG.firebase = { apiKey: "demo-key", authDomain: "${PROJECT}.firebaseapp.com", projectId: "${PROJECT}" };
-window.GEO_CONFIG.emulator = { host: "127.0.0.1", auth: 9099, firestore: 8088 };
+window.GEO_CONFIG.emulator = { host: "127.0.0.1", auth: 9099, firestore: 8088, functions: 5001 };
 window.GEO_CONFIG.contact = "https://wa.me/77000000000";`;
 
 const rest = async (method, url, body) => (await fetch(url, { method, headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: body && JSON.stringify(body) })).json();
@@ -22,7 +22,7 @@ async function newPage(b, mobile) {
   const ctx = await b.newContext(mobile ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 900 } });
   const p = await ctx.newPage(); p.setDefaultTimeout(15000);
   p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  p.on("console", m => { if (m.type() === "error" && !/permission|PERMISSION|status of 400/.test(m.text())) p.errs.push(m.text()); });
+  p.on("console", m => { if (m.type() === "error" && !/permission|PERMISSION|status of 40[03]/.test(m.text())) p.errs.push(m.text()); });
   await p.route("**/js/config.js*", r => r.fulfill({ contentType: "application/javascript", body: CONFIG }));
   return p;
 }
@@ -148,7 +148,31 @@ const tryInPage = (p, fn) => p.evaluate(async fn => {
   await dup.click("button[type=submit]"); await dup.waitForFunction(() => document.getElementById("auth-err").textContent.length > 0);
   ok(/тіркелген/.test(await dup.textContent("#auth-err")), "бір нөмірмен екі рет тіркелу мүмкін емес");
 
-  const errs = [g, s, t, dup].flatMap(p => p.errs);
+  console.log("7. Құпия сөзді қалпына келтіру");
+  ok(await s.evaluate(async uid => { try { await window.GEO_CLOUD.resetPassword(uid); return "allowed"; } catch (e) { return e.code; } }, tuid) === "functions/permission-denied", "оқушы басқаның құпия сөзін өзгерте алмайды");
+  await t.goto(BASE + `#/teacher/s/${uid}`); await t.waitForSelector("[data-act=reset-pw]");
+  t.once("dialog", d => d.accept());
+  await t.click("[data-act=reset-pw]"); await t.waitForSelector(".pw-box .pw");
+  const temp = (await t.textContent(".pw-box .pw")).trim();
+  ok(/^geo\d{6}$/.test(temp), "уақытша құпия сөз: " + temp);
+  ok(/wa\.me\/77011112233\?text=/.test(await t.getAttribute(".pw-box a.btn", "href")), "WhatsApp сілтемесі оқушының нөміріне");
+  if (SHOTS) await t.screenshot({ path: SHOTS + "/reset.png", fullPage: true });
+  const s2 = await newPage(b, true);
+  await login(s2, S.phone, S.pass); await s2.waitForFunction(() => document.getElementById("auth-err").textContent.length > 0);
+  ok(true, "ескі құпия сөз енді жұмыс істемейді");
+  await login(s2, S.phone, temp); await s2.waitForSelector(".acc");
+  ok(true, "уақытша құпия сөзбен кірді");
+  await s2.goto(BASE + "#/me"); await s2.waitForSelector("[data-form=passwd]");
+  await s2.fill("[name=current]", temp); await s2.fill("[data-form=passwd] [name=password]", "NewPass99"); await s2.fill("[name=password2]", "NewPass99");
+  await s2.click("[data-form=passwd] button[type=submit]"); await s2.waitForFunction(() => /өзгертілді/.test(document.getElementById("pw-ok").textContent));
+  ok(true, "профильде өз құпия сөзін қойды");
+  if (SHOTS) await s2.screenshot({ path: SHOTS + "/me.png", fullPage: true });
+  await s2.click("[data-act=logout]"); await s2.waitForSelector(".hero");
+  await login(s2, S.phone, "NewPass99"); await s2.waitForSelector(".acc");
+  await s2.goto(BASE + "#/mocks"); await s2.waitForSelector(".list");
+  ok((await s2.$$eval(".chip.ok", x => x.length)) >= 2, "жаңа құпия сөзбен кірді, нәтижелер сақталған");
+
+  const errs = [g, s, t, dup, s2].flatMap(p => p.errs);
   ok(!errs.length, "беттерде JS қатесі жоқ " + (errs.length ? JSON.stringify(errs.slice(0, 3)) : ""));
   console.log(fails.length ? "FAIL\n" + fails.join("\n") : "ALL OK");
   await b.close(); process.exit(fails.length ? 1 : 0);

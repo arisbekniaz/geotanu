@@ -8,17 +8,20 @@ if (!CFG.firebase) {
   window.GEO_CLOUD = NOOP;
   window.dispatchEvent(new Event("geo-cloud"));
 } else {
-  const [{ initializeApp }, A, F] = await Promise.all([
+  const [{ initializeApp }, A, F, FN] = await Promise.all([
     import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
     import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
     import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`),
+    import(`https://www.gstatic.com/firebasejs/${V}/firebase-functions.js`),
   ]);
   const app = initializeApp(CFG.firebase);
   const auth = A.getAuth(app);
   const fs = F.getFirestore(app);
+  const fns = FN.getFunctions(app, "europe-west3");
   if (CFG.emulator) {
     A.connectAuthEmulator(auth, `http://${CFG.emulator.host}:${CFG.emulator.auth}`, { disableWarnings: true });
     F.connectFirestoreEmulator(fs, CFG.emulator.host, CFG.emulator.firestore);
+    if (CFG.emulator.functions) FN.connectFunctionsEmulator(fns, CFG.emulator.host, CFG.emulator.functions);
   }
   await A.setPersistence(auth, A.browserLocalPersistence);
 
@@ -40,6 +43,8 @@ if (!CFG.firebase) {
     if (c.includes("too-many-requests")) return "Тым көп әрекет. Біраз уақыттан кейін қайталап көр.";
     if (c.includes("network")) return "Интернет байланысы жоқ.";
     if (c.includes("permission-denied")) return "Бұл әрекетке рұқсат жоқ.";
+    if (c.includes("requires-recent-login")) return "Қауіпсіздік үшін шығып, қайта кіріп, сосын құпия сөзді өзгерт.";
+    if (c.includes("functions/not-found") || c.includes("functions/internal") || c.includes("functions/unavailable")) return "Сервер функциясы әлі қосылмаған немесе қолжетімсіз.";
     return "Қате: " + (c || (e && e.message) || e);
   };
 
@@ -74,6 +79,12 @@ if (!CFG.firebase) {
       const cred = await A.signInWithEmailAndPassword(auth, emailOf(p), password);
       state.user = cred.user; state.profile = await loadProfile(cred.user);
       return state.profile;
+    },
+    // Оқушы өз құпия сөзін өзгертеді (ағымдағысын растап)
+    async changePassword(current, next) {
+      const u = auth.currentUser;
+      await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, current));
+      await A.updatePassword(u, next);
     },
     async logout() { await api.flush(); await A.signOut(auth); state.user = null; state.profile = null; },
 
@@ -114,6 +125,11 @@ if (!CFG.firebase) {
       const until = days ? F.Timestamp.fromMillis(Date.now() + days * 864e5) : null;
       await F.updateDoc(F.doc(fs, "users", uid), { premiumUntil: until });
       return until;
+    },
+    // Мұғалім: оқушыға уақытша құпия сөз (сервер функциясы, Blaze)
+    async resetPassword(uid) {
+      const res = await FN.httpsCallable(fns, "resetStudentPassword")({ uid });
+      return res.data;
     },
     async uploadContent(items) {
       for (let i = 0; i < items.length; i += 400) {

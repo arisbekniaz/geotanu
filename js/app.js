@@ -401,7 +401,8 @@
         <label class="fld"><span>Құпия сөз</span><input name="password" type="password" autocomplete="current-password" required></label>
         <p class="err" id="auth-err"></p>
         <button class="btn" type="submit">Кіру</button>
-        <p class="muted">Аккаунтың жоқ па? <a href="#/register">Тіркел</a>. Құпия сөзді ұмытсаң — мұғалімге жаз.</p>
+        <p class="muted">Аккаунтың жоқ па? <a href="#/register">Тіркел</a>.</p>
+        ${CFG.contact ? `<p class="muted"><a href="${esc(CFG.contact.split("?")[0] + "?text=" + encodeURIComponent("Сәлеметсіз бе! GEO tanu сайтында құпия сөзімді ұмытып қалдым. Нөмірім: "))}" target="_blank" rel="noopener">Құпия сөзді ұмыттым</a> — мұғалімге жаз, ол уақытша құпия сөз береді.</p>` : `<p class="muted">Құпия сөзді ұмытсаң — мұғалімге жаз.</p>`}
       </form>`, "#/");
   }
   function viewRegister() {
@@ -426,7 +427,15 @@
     return shell(`${h1("Профиль")}
       <div class="card"><p><b>${esc(p.name)}</b></p><p class="muted">${fmtPhone(p.phone)}</p><p>${prem}</p>
         <p class="muted">Осы айда: ${r.score} балл · ${r.tests} тапсырма</p>
-        <div class="seg">${!cloud.isPremium() ? contactBtn("Премиум алу") : ""}<a class="btn ghost" href="#/progress">Нәтижелер тарихы</a><button class="btn ghost" data-act="logout">Шығу</button></div></div>`, "#/");
+        <div class="seg">${!cloud.isPremium() ? contactBtn("Премиум алу") : ""}<a class="btn ghost" href="#/progress">Нәтижелер тарихы</a><button class="btn ghost" data-act="logout">Шығу</button></div></div>
+      <h2 class="sub">Құпия сөзді өзгерту</h2>
+      <form class="card form" data-form="passwd">
+        <label class="fld"><span>Қазіргі құпия сөз (мұғалім берген уақытша сөз болуы мүмкін)</span><input name="current" type="password" autocomplete="current-password" required></label>
+        <label class="fld"><span>Жаңа құпия сөз (кемінде 6 таңба)</span><input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label class="fld"><span>Жаңа құпия сөзді қайтала</span><input name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
+        <p class="err" id="auth-err"></p><p class="ok-msg" id="pw-ok"></p>
+        <button class="btn" type="submit">Өзгерту</button>
+      </form>`, "#/");
   }
 
   function viewLocked(x, back) {
@@ -492,7 +501,9 @@
         <div class="card"><p class="muted">${fmtPhone(u.phone)} · тіркелген: ${u.createdAt ? u.createdAt.toDate().toLocaleDateString("kk-KZ") : "—"}</p>
           <p>Тапсырма: <b>${rows.length}</b> · орташа: <b>${st.avg == null ? "—" : st.avg + "%"}</b> · қате сұрақ: <b>${st.mist}</b></p>
           <p>${premOf(u) ? `<span class="chip prem">★ Премиум · ${premOf(u).toLocaleDateString("kk-KZ")} дейін</span>` : `<span class="chip">Тегін</span>`}</p>
-          <div class="seg"><button class="btn sm" data-act="prem" data-uid="${u.uid}" data-days="30">+30 күн</button><button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="365">+1 жыл</button>${premOf(u) ? `<button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="0">Премиумды өшіру</button>` : ""}</div></div>
+          <div class="seg"><button class="btn sm" data-act="prem" data-uid="${u.uid}" data-days="30">+30 күн</button><button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="365">+1 жыл</button>${premOf(u) ? `<button class="btn sm ghost" data-act="prem" data-uid="${u.uid}" data-days="0">Премиумды өшіру</button>` : ""}</div>
+          <div class="seg"><button class="btn sm ghost" data-act="reset-pw" data-uid="${u.uid}">Құпия сөзді қалпына келтіру</button></div>
+          <div id="pw-result"></div></div>
         <h2 class="sub">Тапсырмалар (үздік нәтиже)</h2>
         ${rows.length ? `<div class="list">${rows.map(r => `<div class="row"><span class="row-main"><b>${esc(r.title)}</b><small>${st.res.filter(x => x.id === r.id).length} рет тапсырды</small></span>
           <span class="chip ${pct(r.score, r.max) >= 80 ? "ok" : pct(r.score, r.max) >= 50 ? "mid" : "bad"}">${r.score}/${r.max}</span></div>`).join("")}</div>` : `<div class="card"><p>Әзірге тапсырмаған.</p></div>`}`, "#/teacher");
@@ -597,6 +608,20 @@
       const s = m.zones.filter((z, k) => mapRun.picks[k] === z.answer).length;
       db.maps[m.id] = Math.max(db.maps[m.id] || 0, s); save(); rerender();
     } else if (act === "map-again") { mapRun = null; render(); }
+    else if (act === "reset-pw") {
+      const u = (cache.students && cache.students.data || []).find(x => x.uid === b.dataset.uid);
+      if (!u || !confirm(`${u.name} үшін жаңа уақытша құпия сөз жасалады. Ескі құпия сөзі жұмыс істемей қалады. Жалғастырамыз ба?`)) return;
+      b.disabled = true; const box = document.getElementById("pw-result"); box.innerHTML = `<p class="muted">Жасалуда…</p>`;
+      cloud.resetPassword(u.uid).then(r => {
+        const msg = `Сәлем, ${r.name}! GEO tanu сайтына уақытша құпия сөзің: ${r.password}\nКіргеннен кейін Профиль → «Құпия сөзді өзгерту» бөлімінде өз құпия сөзіңді қой.\nhttps://geotanu.kz`;
+        box.innerHTML = `<div class="pw-box"><p>Уақытша құпия сөз:</p><p class="pw">${esc(r.password)}</p>
+          <div class="seg"><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${esc(r.phone)}?text=${encodeURIComponent(msg)}">WhatsApp-пен жіберу</a>
+          <button class="btn sm ghost" data-act="copy" data-text="${esc(r.password)}">Көшіру</button></div>
+          <p class="muted">Бұл сөз тек осы жерде бір рет көрсетіледі.</p></div>`;
+        b.disabled = false;
+      }).catch(e => { box.innerHTML = `<p class="err">${esc(cloud.errText(e))}</p>`; b.disabled = false; });
+    }
+    else if (act === "copy") { navigator.clipboard && navigator.clipboard.writeText(b.dataset.text).then(() => { b.textContent = "Көшірілді ✓"; }); }
     else if (act === "logout") { cloud.logout().then(() => { location.hash = "#/"; }); }
     else if (act === "refresh") { delete cache[b.dataset.key]; rerender(); }
     else if (act === "prem") {
@@ -631,6 +656,13 @@
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f)), err = f.querySelector("#auth-err"), btn = f.querySelector("button[type=submit]");
     const fail = m => { err.textContent = m; btn.disabled = false; };
+    if (f.dataset.form === "passwd") {
+      if (v.password !== v.password2) return fail("Жаңа құпия сөздер сәйкес емес.");
+      btn.disabled = true; err.textContent = "";
+      cloud.changePassword(v.current, v.password).then(() => { f.reset(); btn.disabled = false; document.getElementById("pw-ok").textContent = "Құпия сөз өзгертілді ✓"; })
+        .catch(x => fail(cloud.errText(x)));
+      return;
+    }
     if (!cloud.normPhone(v.phone)) return fail("Нөмірді +7 7XX XXX XX XX түрінде жаз.");
     if (f.dataset.form === "register") {
       if (String(v.name || "").trim().length < 2) return fail("Аты-жөніңді жаз.");
