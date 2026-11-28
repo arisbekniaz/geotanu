@@ -3,11 +3,12 @@
   --g900: #1E4D2B; --g500: #7CB342; --g100: #E6EFDF; --bg: #F3F6F1; --card: #FFFFFF;
   --ink: #1D1D1D; --mute: #5F5F5F; --line: #DCE3D6;
   --ok: #2E7D32; --bad: #C62828; --mid: #F9A825;
+  --font: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", P052, "Noto Serif", Georgia, serif;
   --r: 14px; --sh: 0 1px 2px rgba(30,77,43,.06), 0 4px 16px rgba(30,77,43,.06);
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; font: 500 16px/1.5 Montserrat, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+body { margin: 0; font: 400 17px/1.55 var(--font); color: var(--ink); background: var(--bg); }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 img { max-width: 100%; }
@@ -129,7 +130,7 @@ a.row:hover { border-color: var(--g500); }
 .map { position: relative; border-radius: var(--r); overflow: hidden; box-shadow: var(--sh); background: #DCEBF2; line-height: 0; }
 .map img { width: 100%; display: block; }
 .mk { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; background: var(--g900); color: #fff;
-  font: 800 14px/30px Montserrat, Arial, sans-serif; text-align: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+  font: 700 14px/30px var(--font); text-align: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
 .mk.on { background: var(--g500); }
 .mk.right { background: var(--ok); } .mk.wrong { background: var(--bad); }
 @media (max-width: 520px) { .mk { width: 22px; height: 22px; font-size: 11px; line-height: 22px; } }

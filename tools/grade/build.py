@@ -52,7 +52,7 @@ LAT = str.maketrans({"А": "A", "В": "B", "С": "C", "Д": "D", "Е": "E", "а"
 RE_TOPIC = re.compile(r"^\s*([\d,\s\-–]+?)\s*[-–]?\s*тақырып\s*[:.]?\s*(.*)$", re.I)
 # Қалың «54-Атауы» — «тақырып» сөзі жазылмай қалған тақырып
 RE_TOPIC2 = re.compile(r"^\s*(\d{1,3})\s*-\s*([^\d\s].{3,})$")
-RE_SKIPHEAD = re.compile(r"^\s*(география|\d+\s*сынып.*|\d+\s*-\s*бөлім.*|жауаптары?)\s*$", re.I)
+RE_SKIPHEAD = re.compile(r"^\s*(география|\d+\s*[-–]?\s*сынып.*|[\dIVXІ]+\s*[-–]?\s*(бөлім|тарау).*|жауаптары?)\s*$", re.I)
 RE_OPEN = re.compile(r"^\s*\d{1,3}\s*,\s*\d+\s*[.:)-]")
 RE_Q = re.compile(r"^\s*(\d{1,3})\s*[.)]\s*(.+)$", re.S)
 RE_OPT = re.compile(r"^\s*([A-EА-Е])\s*\)\s*(.*)$", re.S)
@@ -123,6 +123,8 @@ def parse_section(path, warn):
         for raw, imgs in para_lines(d, el):
             t = norm(raw)
             if bold and t:
+                if RE_SKIPHEAD.match(t):               # «8-сынып…», «4-бөлім: …» — тест емес
+                    continue
                 m = RE_TOPIC.match(t) or RE_TOPIC2.match(t)
                 if m:
                     new_topic(norm(m.group(2)).strip(" :.,") or f"{m.group(1).strip()}-тақырып")
