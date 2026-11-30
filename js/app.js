@@ -688,7 +688,9 @@
     const f = e.target.closest("[data-form]"); if (!f) return;
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f)), err = f.querySelector("#auth-err"), btn = f.querySelector("button[type=submit]");
-    const fail = m => { authErr = m; err.textContent = m; btn.disabled = false; };
+    // Кіру кезінде бет қайта сызылуы мүмкін — хабарды экрандағы (жаңа) формаға жазамыз
+    const fail = m => { authErr = m; const e2 = document.getElementById("auth-err") || err; e2.textContent = m;
+      const b2 = document.querySelector("[data-form] button[type=submit]") || btn; b2.disabled = false; };
     kickedMsg = false; authErr = "";
     if (f.dataset.form === "passwd") {
       if (v.password !== v.password2) return fail("Жаңа құпия сөздер сәйкес емес.");
