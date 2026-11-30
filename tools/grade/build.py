@@ -47,6 +47,14 @@ SECTIONS = {
         8: "Экономикалық география",
         9: "Елтану және саяси география",
     },
+    9: {
+        1: "Географиялық зерттеу әдістері",
+        2: "Картография",
+        3: "Қазақстанның литосферасы",
+        4: "Қазақстанның атмосферасы",
+        5: "Қазақстанның гидросферасы",
+        6: "Қазақстанның биосферасы",
+    },
 }
 LAT = str.maketrans({"А": "A", "В": "B", "С": "C", "Д": "D", "Е": "E", "а": "A", "в": "B", "с": "C", "д": "D", "е": "E"})
 RE_TOPIC = re.compile(r"^\s*([\d,\s\-–]+?)\s*[-–]?\s*тақырып\s*[:.]?\s*(.*)$", re.I)
@@ -122,7 +130,10 @@ def parse_section(path, warn):
         bold = is_bold_line(el)
         for raw, imgs in para_lines(d, el):
             t = norm(raw)
-            if bold and t:
+            # Қалың емес, бірақ «N-тақырып: …» — бұл да тақырып (9 сынып, 5-бөлім)
+            hb = (bold or bool(t and RE_TOPIC.match(t) and not RE_Q.match(t)) or bool(t and t.isupper() and len(t) > 4 and not RE_OPT.match(raw))
+                  or bool(t and RE_TOPIC2.match(t) and len(t) > 15 and cur is not None and cur["qs"] and (q is None or q["options"])))   # «30-Атауы» — сұрақтардан кейін
+            if hb and t:
                 if RE_SKIPHEAD.match(t):               # «8-сынып…», «4-бөлім: …» — тест емес
                     continue
                 m = RE_TOPIC.match(t) or RE_TOPIC2.match(t)
@@ -202,6 +213,19 @@ def build(grade, src, repo):
             if not key:
                 warns.append(f"«{tp['title'][:40]}»: жауап кестесі жоқ")
             qs = []
+            # Қайталанған нөмір: «1, 1, 3» → екіншісі 2 (кілтте бар); «23, 23, 24» → кілттегі жауап кейінгісіне, алдыңғысы алынады
+            fixed = []
+            for i, q in enumerate(tp["qs"]):
+                if fixed and q["num"] == fixed[-1]["num"]:
+                    nxt = tp["qs"][i + 1]["num"] if i + 1 < len(tp["qs"]) else None
+                    if nxt == q["num"] + 2 or (nxt is None and (q["num"] + 1) in key):
+                        warns.append(f"«{tp['title'][:30]}»: екінші №{q['num']} → №{q['num'] + 1} (нөмірі қате жазылған)")
+                        q = {**q, "num": q["num"] + 1}
+                    else:
+                        warns.append(f"«{tp['title'][:30]}»: №{q['num']} екі рет; кілттегі жауап кейінгісіне сай келеді — алдыңғысы алынды: «{fixed[-1]['q'][:60]}»")
+                        fixed.pop()
+                fixed.append(q)
+            tp["qs"] = fixed
             nums = [q["num"] for q in tp["qs"]]
             if nums != list(range(1, len(nums) + 1)):
                 warns.append(f"«{tp['title'][:40]}»: нөмірлер ретсіз {nums}")
