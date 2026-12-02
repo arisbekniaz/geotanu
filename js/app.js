@@ -13,6 +13,8 @@
 
   // ---------- Деректер ----------
   // Тақырыптық тесттер: сынып → бөлімдер → тесттер (немесе тақырып → тесттер)
+  // «Сынып бойынша материалдар» — сыныптар (бөлімдері бар); «Тақырыптық тесттер» — қалғандары (бөлек мазмұн)
+  const isGrade = t => !!t.sections;
   const topicTests = t => (t.sections ? t.sections.flatMap(s => s.tests) : t.tests || []);
   // Әр сұраққа тұрақты id: <testId>-q<N> (қатемен жұмыс осы id арқылы)
   function prep(test) {
@@ -125,9 +127,9 @@
     const acc = !cloud.enabled ? "" : authed()
       ? `<a class="acc" href="#/me" title="Профиль">${esc((cloud.profile.name || "?").trim().charAt(0).toUpperCase())}</a>`
       : `<a class="btn sm" href="#/login">Кіру</a>`;
-    const nav = cloud.enabled && !authed() ? "" : `<nav class="nav"><a href="#/topics">Тақырыптық</a><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a>${cloud.enabled ? `<a href="#/rating">Рейтинг</a>` : ""}${cloud.enabled && cloud.isTeacher() ? `<a href="#/teacher">Кабинет</a>` : ""}</nav>`;
+    const nav = cloud.enabled && !authed() ? "" : `<nav class="nav"><a href="#/grades">Сынып бойынша</a><a href="#/topics">Тақырыптық</a><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a>${cloud.enabled ? `<a href="#/rating">Рейтинг</a>` : ""}${cloud.enabled && cloud.isTeacher() ? `<a href="#/teacher">Кабинет</a>` : ""}</nav>`;
     const cur = "#/" + (location.hash.replace(/^#\/?/, "").split("/")[0] || "");
-    const navOn = nav.replace(/href="(#\/[a-z]+)"/g, (m, h) => (cur.startsWith(h) || (h === "#/topics" && cur === "#/topic") || (h === "#/mocks" && cur === "#/start") ? `${m} class="on"` : m));
+    const navOn = nav.replace(/href="(#\/[a-z]+)"/g, (m, h) => (cur.startsWith(h) || (cur === "#/topic" && h === (location.hash.includes("/topic/g") && /\/topic\/g\d/.test(location.hash) ? "#/grades" : "#/topics")) || (h === "#/mocks" && cur === "#/start") ? `${m} class="on"` : m));
     return `${inAppBanner()}<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
       ${acc}${navOn}</header>
       <main class="wrap">${inner}</main>`;
@@ -159,7 +161,8 @@
         <div class="hero-cta"><a class="btn" href="#/mocks">Сынама тестті бастау</a></div>
       </section>
       <section class="grid4">
-        <a class="tile" href="#/topics"><span class="tile-ic">📚</span><b>Тақырыптық тест</b><small>${TOPICS.map(t => t.title).join(", ") || "жақында"} · ${TOPICS.reduce((s, t) => s + topicTests(t).length, 0)} тест</small></a>
+        <a class="tile" href="#/grades"><span class="tile-ic">🎒</span><b>Сынып бойынша материалдар</b><small>${TOPICS.filter(isGrade).map(t => t.title).join(", ") || "жақында"} · ${TOPICS.filter(isGrade).reduce((s, t) => s + topicTests(t).length, 0)} тест</small></a>
+        <a class="tile" href="#/topics"><span class="tile-ic">📚</span><b>Тақырыптық тест</b><small>${TOPICS.filter(t => !isGrade(t)).length ? TOPICS.filter(t => !isGrade(t)).reduce((s, t) => s + topicTests(t).length, 0) + " тест" : "жақында"}</small></a>
         <a class="tile" href="#/mocks"><span class="tile-ic">📝</span><b>Айлық тесттер</b><small>${MOCKS.length} нұсқа · ҰБТ форматы</small></a>
         <a class="tile" href="#/mini"><span class="tile-ic">🧩</span><b>Мини тапсырмалар</b><small>${MINI.length} тақырып · ${MINI.reduce((s, t) => s + t.tasks.length, 0)} тапсырма</small></a>
         <a class="tile" href="#/maps"><span class="tile-ic">🗺️</span><b>Картамен жұмыс</b><small>${MAPS.length} карта</small></a>
@@ -172,11 +175,13 @@
       </section>`);
   }
 
-  function viewTopics() {
-    if (!TOPICS.length) return shell(`${h1("Тақырыптық", "тесттер")}
-      <div class="card"><p>Тақырыптық тесттер жақында қосылады. Әзірге айлық тесттерді тапсырып көр.</p><a class="btn" href="#/mocks">Айлық тесттер</a></div>`, "#/");
-    return shell(`${h1("Тақырыптық", "тесттер")}
-      <div class="list">${TOPICS.map(t => `
+  function viewTopics(grades) {
+    const list = TOPICS.filter(t => isGrade(t) === !!grades);
+    const head = grades ? h1("Сынып бойынша", "материалдар") : h1("Тақырыптық", "тесттер");
+    if (!list.length) return shell(`${head}
+      <div class="card"><p>${grades ? "Сынып бойынша материалдар" : "Тақырыптық тесттер"} жақында қосылады.</p>${grades ? "" : `<a class="btn" href="#/grades">Сынып бойынша материалдар</a>`}</div>`, "#/");
+    return shell(`${head}
+      <div class="list">${list.map(t => `
         <a class="row" href="#/topic/${t.id}"><span class="row-ic">${t.icon || "📘"}</span>
           <span class="row-main"><b>${esc(t.title)}</b><small>${t.sections ? plural(t.sections.length, "бөлім") + " · " : ""}${plural(topicTests(t).length, "тест")} · ${topicTests(t).filter(x => bestResult(x.id)).length} орындалды</small></span><span class="row-go">›</span></a>`).join("")}
       </div>`, "#/");
@@ -188,7 +193,7 @@
           <small>${plural(qCount(x), "сұрақ")} · ${maxOf(x)} балл</small></span>${badge(x.id, x)}<span class="row-go">›</span></a>`;
     const groups = t.sections || [{ title: "", tests: t.tests }];
     return shell(`${h1(esc(t.title))}
-      ${groups.map(g => `${g.title ? `<h2 class="sub">${esc(g.title)}</h2>` : ""}<div class="list">${g.tests.map(row).join("")}</div>`).join("")}`, "#/topics");
+      ${groups.map(g => `${g.title ? `<h2 class="sub">${esc(g.title)}</h2>` : ""}<div class="list">${g.tests.map(row).join("")}</div>`).join("")}`, isGrade(t) ? "#/grades" : "#/topics");
   }
 
   function viewMocks() {
@@ -597,7 +602,7 @@
         : p0 === "login" ? viewLogin() : p0 === "register" ? viewRegister()
         : p0 === "me" ? viewMe() : p0 === "rating" ? viewRating()
         : p0 === "teacher" ? viewTeacher(p1, p2)
-        : p0 === "topics" ? viewTopics() : p0 === "topic" ? viewTopic(p1)
+        : p0 === "topics" ? viewTopics(false) : p0 === "grades" ? viewTopics(true) : p0 === "topic" ? viewTopic(p1)
         : p0 === "mocks" ? viewMocks() : p0 === "start" ? viewStart(p1)
         : p0 === "mistakes" ? viewMistakes() : p0 === "progress" ? viewProgress()
         : p0 === "mini" ? (p1 ? viewMini(p1) : viewMinis())

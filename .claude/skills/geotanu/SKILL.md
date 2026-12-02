@@ -27,7 +27,8 @@ description: GEO tanu сайтымен жұмыс (географиядан ҰБ
   Firebase-те тест аккаунт ашпа.
 - Ережелерді өзгерткен соң оларды консольде жариялау керек (Firestore → Rules) немесе `firebase deploy --only firestore:rules`.
 
-## Тақырыптық тесттер, сынып бойынша (`content/grade-<N>.js`)
+## «Сынып бойынша материалдар» (`content/grade-<N>.js`, маршрут `#/grades`)
+«Тақырыптық тесттер» (`#/topics`) — бөлек мазмұнға арналған, бөлімі жоқ тақырыптар (`sections` өрісі жоқ) осында шығады.
 Бастапқы файлдар `content/sources/g<N>/s1…s9.docx` (мұғалімнің «N сынып. K бөлім. …»). Бөлім атаулары — `tools/grade/build.py` → `SECTIONS`.
 ```bash
 python3 -E tools/grade/build.py 7 content/sources/g7 . && node tools/build_public.js
