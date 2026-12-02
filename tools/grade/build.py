@@ -55,6 +55,15 @@ SECTIONS = {
         5: "Қазақстанның гидросферасы",
         6: "Қазақстанның биосферасы",
     },
+    10: {
+        1: "Географиялық зерттеу әдістері",
+        2: "Картография",
+        3: "Табиғатты пайдалану және геоэкология",
+        4: "Геоэкономика",
+        5: "Геосаясат",
+        6: "Елтану",
+        7: "Адамзаттың ғаламдық проблемалары",
+    },
 }
 LAT = str.maketrans({"А": "A", "В": "B", "С": "C", "Д": "D", "Е": "E", "а": "A", "в": "B", "с": "C", "д": "D", "е": "E"})
 RE_TOPIC = re.compile(r"^\s*([\d,\s\-–]+?)\s*[-–]?\s*тақырып\s*[:.]?\s*(.*)$", re.I)
@@ -74,7 +83,10 @@ def clean_title(t):
     t = re.sub(r":(?=\S)", ": ", t)
     t = re.sub(r"\.(?=\S)", ". ", t)
     t = re.sub(r"\s*,\s*\.", ".", t)
-    t = re.sub(r"\s{2,}", " ", t).strip(" .,:")
+    t = re.sub(r"\s{2,}", " ", t).strip(" .,:;-–")
+    for a, b in [("мәселелрі", "мәселелері"), ("Шаруашлық", "Шаруашылық"), ("Дұниежүзі", "Дүниежүзі"), ("стратегиядары", "стратегиялары"),
+                 ("Республикасныың", "Республикасының"), ("обьект", "объект"), ("субьект", "субъект"), ("геоэколгия", "геоэкология")]:
+        t = t.replace(a, b)
     return t[0].upper() + t[1:]
 
 
@@ -165,9 +177,9 @@ def parse_section(path, warn):
                     pending_imgs.extend(imgs)
                 continue
             m = RE_Q.match(t)
-            if not m and cur is not None and q is not None and q["options"]:
-                g = re.match(r"^\s*(\d{1,3})(?=[^\d\s.,)])(.+)$", t)   # «27Ылғалды…» — нүкте түсіп қалған
-                if g and int(g.group(1)) == q["num"] + 1:
+            if not m and cur is not None and ((q is not None and q["options"]) or not cur["qs"]):
+                g = re.match(r"^\s*(\d{1,3})(?=[^\d\s.,)])(.+)$", t)   # «27Ылғалды…», «1Өтпелі…» — нүкте түсіп қалған
+                if g and int(g.group(1)) == ((q["num"] + 1) if (q is not None and cur["qs"]) else 1):
                     m = g
             if m and not RE_OPT.match(t) and cur is not None:
                 q = {"num": int(m.group(1)), "q": norm(m.group(2)), "options": [], "imgs": list(pending_imgs) + list(imgs)}
