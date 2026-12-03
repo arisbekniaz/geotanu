@@ -187,13 +187,24 @@
       </div>`, "#/");
   }
 
-  function viewTopic(id) {
+  // Сынып ішіндегі папкалар. Әзірге біреу — «Тест» (бөлімдер мен тесттер); кейін басқа материал папкалары қосылады.
+  const gradeFolders = t => [{ id: "test", title: "Тест", icon: "📝", sub: `${plural(t.sections.length, "бөлім")} · ${plural(topicTests(t).length, "тест")}` }];
+  // Сынып тесттерінің «артқа» сілтемесі
+  const topicHome = t => (isGrade(t) ? `#/topic/${t.id}/test` : `#/topic/${t.id}`);
+
+  function viewTopic(id, folder) {
     const t = findTopic(id); if (!t) return viewNotFound();
+    if (isGrade(t) && !folder) {
+      return shell(`${h1(esc(t.title))}
+        <div class="list">${gradeFolders(t).map(f => `<a class="row" href="#/topic/${t.id}/${f.id}"><span class="row-ic">${f.icon}</span>
+          <span class="row-main"><b>${esc(f.title)}</b><small>${f.sub}</small></span><span class="row-go">›</span></a>`).join("")}</div>`, "#/grades");
+    }
+    if (isGrade(t) && !gradeFolders(t).some(f => f.id === folder)) return viewNotFound();
     const row = x => `<a class="row" href="#/test/topic/${x.id}"><span class="row-main"><b>${esc(x.title)}</b>
           <small>${plural(qCount(x), "сұрақ")} · ${maxOf(x)} балл</small></span>${badge(x.id, x)}<span class="row-go">›</span></a>`;
     const groups = t.sections || [{ title: "", tests: t.tests }];
-    return shell(`${h1(esc(t.title))}
-      ${groups.map(g => `${g.title ? `<h2 class="sub">${esc(g.title)}</h2>` : ""}<div class="list">${g.tests.map(row).join("")}</div>`).join("")}`, isGrade(t) ? "#/grades" : "#/topics");
+    return shell(`${h1(esc(t.title), isGrade(t) ? "· Тест" : "")}
+      ${groups.map(g => `${g.title ? `<h2 class="sub">${esc(g.title)}</h2>` : ""}<div class="list">${g.tests.map(row).join("")}</div>`).join("")}`, isGrade(t) ? `#/topic/${t.id}` : "#/topics");
   }
 
   function viewMocks() {
@@ -268,7 +279,7 @@
 
   function startRun(kind, id, minutes) {
     let src, title, back;
-    if (kind === "topic") { src = findTopicTest(id); back = "#/topics"; if (src) { const t = topicOf(src); back = `#/topic/${t.id}`; title = `${t.title} — ${src.title}`; } }
+    if (kind === "topic") { src = findTopicTest(id); back = "#/topics"; if (src) { const t = topicOf(src); back = topicHome(t); title = `${t.title} — ${src.title}`; } }
     else if (kind === "mini") { const [t, x] = findMiniTask(id); src = x; if (x) { back = `#/mini/${t.id}`; title = `${t.title} — ${x.title}`; } }
     else if (kind === "mock") { src = findMock(id); back = "#/mocks"; title = src && src.title; }
     else if (kind === "mistakes") {
@@ -590,7 +601,7 @@
         const ok = startRun(p1, p2, p3);
         if (ok === "locked") {
           const x = p1 === "mock" ? findMock(p2) : p1 === "topic" ? findTopicTest(p2) : findMiniTask(p2)[1];
-          const back = p1 === "mock" ? "#/mocks" : p1 === "topic" ? `#/topic/${topicOf(x).id}` : `#/mini/${findMiniTask(p2)[0].id}`;
+          const back = p1 === "mock" ? "#/mocks" : p1 === "topic" ? topicHome(topicOf(x)) : `#/mini/${findMiniTask(p2)[0].id}`;
           $app.innerHTML = viewLocked(x, back); return; }
         if (!ok) { $app.innerHTML = viewNotFound(); return; }
       }
@@ -602,7 +613,7 @@
         : p0 === "login" ? viewLogin() : p0 === "register" ? viewRegister()
         : p0 === "me" ? viewMe() : p0 === "rating" ? viewRating()
         : p0 === "teacher" ? viewTeacher(p1, p2)
-        : p0 === "topics" ? viewTopics(false) : p0 === "grades" ? viewTopics(true) : p0 === "topic" ? viewTopic(p1)
+        : p0 === "topics" ? viewTopics(false) : p0 === "grades" ? viewTopics(true) : p0 === "topic" ? viewTopic(p1, p2)
         : p0 === "mocks" ? viewMocks() : p0 === "start" ? viewStart(p1)
         : p0 === "mistakes" ? viewMistakes() : p0 === "progress" ? viewProgress()
         : p0 === "mini" ? (p1 ? viewMini(p1) : viewMinis())
