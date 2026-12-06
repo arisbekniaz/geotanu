@@ -126,7 +126,9 @@ async function finish(p) {
 
   // Телефон көрінісі
   if (SHOTS) {
-    const mp = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
+    const mctx = await b.newContext({ ...devices['iPhone 13'] });
+    await mctx.route("**/js/config.js*", r => r.fulfill({ contentType: "application/javascript", body: CFG }));
+    const mp = await mctx.newPage();
     mp.on('pageerror', e => errs.push('mobile: ' + e.message));
     await mp.goto(BASE); await mp.screenshot({ path: SHOTS + '/m-home.png', fullPage: true });
     await mp.goto(BASE + `#/test/mock/${data.mocks[0].id}/60`); await mp.waitForSelector('.q-card');

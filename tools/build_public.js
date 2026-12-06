@@ -17,6 +17,7 @@ const miniFiles = fs.readdirSync(path.join(ROOT, "content")).filter(f => /^mini.
 const order = FREE.miniOrder;
 miniFiles.forEach(load);
 fs.readdirSync(path.join(ROOT, "content")).filter(f => /^grade-\d+\.js$/.test(f)).sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6))).forEach(load);
+if (fs.existsSync(C("topical.js"))) load("topical.js");   // «Тақырыптық тесттер» (бөлімсіз, tests тізімі)
 const MINI = window.GEO_MINI.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 
 const maxPoints = q => (q.type === "multi" ? 2 : q.type === "match" ? q.items.length : 1);
@@ -32,8 +33,10 @@ function split(x, kind, free) {
 
 const mocks = window.GEO_MOCKS.map(x => split(x, "mock", FREE.mocks.includes(x.id)));
 // Тақырыптық: әр бөлімнің алғашқы topicFirstN тесті тегін
-const topics = window.GEO_TOPICS.map(t => ({ ...t, sections: t.sections.map(sec => ({ ...sec,
-  tests: sec.tests.map((x, i) => split(x, "topic", i < (FREE.topicFirstN ?? 1) || (FREE.topics || []).includes(x.id))) })) }));
+const isFree = (x, i) => i < (FREE.topicFirstN ?? 1) || (FREE.topics || []).includes(x.id);
+const topics = window.GEO_TOPICS.map(t => t.sections
+  ? { ...t, sections: t.sections.map(sec => ({ ...sec, tests: sec.tests.map((x, i) => split(x, "topic", isFree(x, i))) })) }
+  : { ...t, tests: t.tests.map((x, i) => split(x, "topic", isFree(x, i))) });
 const minis = MINI.map(t => ({ ...t, tasks: t.tasks.map((x, i) => split(x, "mini", i < FREE.miniFirstN || FREE.mini.includes(x.id))) }));
 
 const head = "// АВТОМАТТЫ ЖАСАЛҒАН: tools/build_public.js (дереккөзі content/ — git-ке кірмейді). Қолмен өзгертпе.\n";
@@ -44,6 +47,6 @@ fs.writeFileSync(C("premium.json"), JSON.stringify({ built: new Date().toISOStri
 const cnt = (arr, f) => arr.filter(f).length;
 console.log(`Айлық тесттер: ${cnt(mocks, x => !x.locked)} тегін, ${cnt(mocks, x => x.locked)} премиум`);
 console.log(`Мини: ${minis.reduce((s, t) => s + cnt(t.tasks, x => !x.locked), 0)} тегін, ${minis.reduce((s, t) => s + cnt(t.tasks, x => x.locked), 0)} премиум`);
-const tt = topics.flatMap(t => t.sections.flatMap(s => s.tests));
+const tt = topics.flatMap(t => (t.sections ? t.sections.flatMap(s => s.tests) : t.tests));
 console.log(`Тақырыптық: ${cnt(tt, x => !x.locked)} тегін, ${cnt(tt, x => x.locked)} премиум`);
 console.log(`content/premium.json: ${premium.length} тапсырма, ${(fs.statSync(C("premium.json")).size / 1024).toFixed(0)} KB`);
