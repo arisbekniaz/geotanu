@@ -7,6 +7,9 @@
   const MOCKS = window.GEO_MOCKS || [];
   const MAPS = window.GEO_MAPS || [];
   const MINI = window.GEO_MINI || [];
+  const SLIDES = window.GEO_SLIDES || {};   // { g7: [{id, dir, title, pages}] }
+  const findSlides = id => Object.values(SLIDES).flat().find(x => x.id === id);
+  const slidesOpen = () => authed() && cloud.isPremium();   // премиум слайдтар тек Firestore арқылы
   const L = "ABCDEFGH";
   const STORE = "geotanu_v1";
   const $app = document.getElementById("app");
@@ -129,7 +132,7 @@
       : `<a class="btn sm" href="#/login">Кіру</a>`;
     const nav = cloud.enabled && !authed() ? "" : `<nav class="nav"><a href="#/grades">Сынып бойынша</a><a href="#/topics">Тақырыптық</a><a href="#/mocks">Айлық тесттер</a><a href="#/mini">Мини тапсырмалар</a><a href="#/maps">Карта</a><a href="#/mistakes">Қателер</a>${cloud.enabled ? `<a href="#/rating">Рейтинг</a>` : ""}${cloud.enabled && cloud.isTeacher() ? `<a href="#/teacher">Кабинет</a>` : ""}</nav>`;
     const cur = "#/" + (location.hash.replace(/^#\/?/, "").split("/")[0] || "");
-    const navOn = nav.replace(/href="(#\/[a-z]+)"/g, (m, h) => (cur.startsWith(h) || (cur === "#/topic" && h === (location.hash.includes("/topic/g") && /\/topic\/g\d/.test(location.hash) ? "#/grades" : "#/topics")) || (h === "#/mocks" && cur === "#/start") ? `${m} class="on"` : m));
+    const navOn = nav.replace(/href="(#\/[a-z]+)"/g, (m, h) => (cur.startsWith(h) || (cur === "#/topic" && h === (location.hash.includes("/topic/g") && /\/topic\/g\d/.test(location.hash) ? "#/grades" : "#/topics")) || (h === "#/mocks" && cur === "#/start") || (h === "#/grades" && cur === "#/slides") ? `${m} class="on"` : m));
     return `${inAppBanner()}<header class="top">${back ? `<a class="back" href="${back}" aria-label="Артқа">←</a>` : ""}${logo}
       ${acc}${navOn}</header>
       <main class="wrap">${inner}</main>`;
@@ -187,8 +190,9 @@
       </div>`, "#/");
   }
 
-  // Сынып ішіндегі папкалар. Әзірге біреу — «Тест» (бөлімдер мен тесттер); кейін басқа материал папкалары қосылады.
-  const gradeFolders = t => [{ id: "test", title: "Тест", icon: "📝", sub: `${plural(t.sections.length, "бөлім")} · ${plural(topicTests(t).length, "тест")}` }];
+  // Сынып ішіндегі папкалар: «Тест» (бөлімдер мен тесттер), «Слайдтар» (мұғалімнің презентациялары, бар болса).
+  const gradeFolders = t => [{ id: "test", title: "Тест", icon: "📝", sub: `${plural(t.sections.length, "бөлім")} · ${plural(topicTests(t).length, "тест")}` }]
+    .concat((SLIDES[t.id] || []).length ? [{ id: "slides", title: "Слайдтар", icon: "🖼️", sub: `${plural(SLIDES[t.id].length, "презентация")} · ${SLIDES[t.id].reduce((s, x) => s + x.pages, 0)} слайд` }] : []);
   // Сынып тесттерінің «артқа» сілтемесі
   const topicHome = t => (isGrade(t) ? `#/topic/${t.id}/test` : `#/topic/${t.id}`);
 
@@ -200,11 +204,41 @@
           <span class="row-main"><b>${esc(f.title)}</b><small>${f.sub}</small></span><span class="row-go">›</span></a>`).join("")}</div>`, "#/grades");
     }
     if (isGrade(t) && !gradeFolders(t).some(f => f.id === folder)) return viewNotFound();
+    if (folder === "slides") {
+      return shell(`${h1(esc(t.title), "· Слайдтар")}
+        <div class="slide-grid">${SLIDES[t.id].map((x, i) => `<a class="slide-card" href="#/slides/${x.id}">
+          <img src="${x.cover}" alt="" loading="lazy" width="480" height="270">
+          <span><b>${i + 1}. ${esc(x.title)}</b><small>${x.pages} слайд</small>${x.locked && !slidesOpen() ? premiumChip : ""}</span></a>`).join("")}</div>`, `#/topic/${t.id}`);
+    }
     const row = x => `<a class="row" href="#/test/topic/${x.id}"><span class="row-main"><b>${esc(x.title)}</b>
           <small>${plural(qCount(x), "сұрақ")} · ${maxOf(x)} балл</small></span>${badge(x.id, x)}<span class="row-go">›</span></a>`;
     const groups = t.sections || [{ title: "", tests: t.tests }];
     return shell(`${h1(esc(t.title), isGrade(t) ? "· Тест" : "")}
       ${groups.map(g => `${g.title ? `<h2 class="sub">${esc(g.title)}</h2>` : ""}<div class="list">${g.tests.map(row).join("")}</div>`).join("")}`, isGrade(t) ? `#/topic/${t.id}` : "#/topics");
+  }
+
+  function viewSlides(id) {
+    const x = findSlides(id); if (!x) return viewNotFound();
+    const g = Object.keys(SLIDES).find(k => SLIDES[k].includes(x));
+    const list = SLIDES[g], i = list.indexOf(x), prev = list[i - 1], next = list[i + 1];
+    const nav = `<div class="slide-nav">${prev ? `<a class="btn ghost" href="#/slides/${prev.id}">← ${i}-презентация</a>` : "<span></span>"}
+      ${next ? `<a class="btn" href="#/slides/${next.id}">${i + 2}-презентация →</a>` : ""}</div>`;
+    const back = `#/topic/${g}/slides`;
+    let srcs;
+    if (!x.locked) srcs = Array.from({ length: x.pages }, (_, k) => `${x.dir}/${String(k + 1).padStart(2, "0")}.webp`);
+    else if (!slidesOpen()) return shell(`${h1(esc(x.title))}
+      <div class="card locked"><img class="lock-cover" src="${x.cover}" alt=""><p class="lock-ic">★</p><p><b>Бұл — премиум презентация.</b></p>
+        <p class="muted">${x.pages} слайд. Премиумды мұғалім ашады — жазып, қолжетімділік сұра.</p>
+        <div class="seg">${contactBtn("Мұғалімге жазу")}<a class="btn ghost" href="${back}">Артқа</a></div></div>`, back);
+    else {
+      const c = fetchOnce("slides:" + x.id, () => cloud.loadSlides(x.id, x.chunks));
+      if (!c.data) return shell(`${h1(esc(x.title))}${loadingCard(c)}`, back);
+      srcs = c.data;
+    }
+    const pages = srcs.map((src, k) => `<figure class="slide"><img src="${src}"
+      alt="${k + 1}-слайд" ${k > 1 ? 'loading="lazy"' : ""} width="1280" height="720"><figcaption>${k + 1} / ${x.pages}</figcaption></figure>`).join("");
+    return shell(`${h1(esc(x.title))}<p class="muted">${x.pages} слайд · үлкейту үшін екі саусақпен созыңыз</p>
+      <div class="slides">${pages}</div>${nav}`, back);
   }
 
   function viewMocks() {
@@ -613,7 +647,7 @@
         : p0 === "login" ? viewLogin() : p0 === "register" ? viewRegister()
         : p0 === "me" ? viewMe() : p0 === "rating" ? viewRating()
         : p0 === "teacher" ? viewTeacher(p1, p2)
-        : p0 === "topics" ? viewTopics(false) : p0 === "grades" ? viewTopics(true) : p0 === "topic" ? viewTopic(p1, p2)
+        : p0 === "topics" ? viewTopics(false) : p0 === "grades" ? viewTopics(true) : p0 === "topic" ? viewTopic(p1, p2) : p0 === "slides" ? viewSlides(p1)
         : p0 === "mocks" ? viewMocks() : p0 === "start" ? viewStart(p1)
         : p0 === "mistakes" ? viewMistakes() : p0 === "progress" ? viewProgress()
         : p0 === "mini" ? (p1 ? viewMini(p1) : viewMinis())
@@ -683,8 +717,9 @@
       if (!f) { msg.textContent = "Файл таңдалмаған."; return; }
       b.disabled = true; msg.textContent = "Жүктелуде…";
       f.text().then(t => { const d = JSON.parse(t); if (!Array.isArray(d.items)) throw new Error("premium.json форматы емес");
-        return cloud.uploadContent(d.items).then(() => d.items.length); })
-        .then(n => { msg.textContent = `Дайын: ${n} премиум тапсырма жүктелді.`; b.disabled = false; return afterAuth(); })
+        return cloud.uploadContent(d.items, (i, n) => { msg.textContent = `Жүктелуде… ${i} / ${n}`; }).then(() => d.items); })
+        .then(items => { const sl = items.filter(x => x.kind === "slides").length;
+          msg.textContent = `Дайын: ${items.length - sl} премиум тапсырма${sl ? ` және ${sl} слайд бөлігі` : ""} жүктелді.`; b.disabled = false; return afterAuth(); })
         .catch(e => { msg.textContent = "Қате: " + (e.message || e); b.disabled = false; });
     }
     else if (act === "reset") { if (confirm("Барлық нәтиже мен қателер өшеді. Жалғастырасың ба?")) { db = { results: [], mistakes: {}, maps: {} }; save(); render(); } }

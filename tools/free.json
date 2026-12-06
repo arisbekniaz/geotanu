@@ -1,8 +1,19 @@
 {
-  "mocks": ["ailyq-1"],
+  "mocks": [
+    "ailyq-1"
+  ],
   "miniFirstN": 1,
   "topicFirstN": 1,
   "topics": [],
   "mini": [],
-  "miniOrder": ["lito", "atm", "bio", "elt", "eco", "gek", "aus"]
+  "miniOrder": [
+    "lito",
+    "atm",
+    "bio",
+    "elt",
+    "eco",
+    "gek",
+    "aus"
+  ],
+  "slidesFirstN": 1
 }

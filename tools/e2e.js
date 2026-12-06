@@ -124,6 +124,27 @@ async function finish(p) {
     if (SHOTS) await p.screenshot({ path: SHOTS + '/map.png', fullPage: true });
   }
 
+  // Слайдтар: әр сыныптағы әр жинақтың барлық беті жүктеледі
+  const slides = await p.evaluate(() => window.GEO_SLIDES || {});
+  for (const [g, list] of Object.entries(slides)) {
+    await p.goto(BASE + `#/topic/${g}/slides`); await p.waitForSelector('.slide-card');
+    check((await p.$$('.slide-card')).length === list.length, `slides ${g}: cards`);
+    for (const x of list) {
+      if (x.locked) {   // аккаунтсыз режимде премиум жинақ жабық, беттері жария репода жоқ
+        await p.goto(BASE + `#/slides/${x.id}`); await p.waitForSelector('.card.locked');
+        check(!(await p.$('.slide img')), `slides ${x.id}: locked but shows pages`);
+        continue;
+      }
+      await p.goto(BASE + `#/slides/${x.id}`); await p.waitForSelector('.slide img');
+      await p.$$eval('.slide img', xs => xs.forEach(i => { i.loading = 'eager'; }));
+      await p.waitForFunction(() => [...document.querySelectorAll('.slide img')].every(i => i.complete));
+      const ok = await p.$$eval('.slide img', xs => xs.filter(i => i.naturalWidth > 0).length);
+      check(ok === x.pages, `slides ${x.id}: ${ok}/${x.pages}`);
+    }
+    console.log('slides', g, list.length, 'OK');
+    if (SHOTS) { await p.goto(BASE + `#/topic/${g}/slides`); await p.waitForTimeout(500); await p.screenshot({ path: SHOTS + '/slides.png', fullPage: true }); }
+  }
+
   // Телефон көрінісі
   if (SHOTS) {
     const mctx = await b.newContext({ ...devices['iPhone 13'] });
@@ -135,6 +156,9 @@ async function finish(p) {
     await mp.click('.q-grid button >> nth=3'); await mp.screenshot({ path: SHOTS + '/m-context.png', fullPage: true });
     await mp.click('.q-grid button >> nth=5'); await mp.screenshot({ path: SHOTS + '/m-match.png', fullPage: true });
     await mp.goto(BASE + `#/map/${data.maps[0].id}`); await mp.waitForSelector('.map img'); await mp.screenshot({ path: SHOTS + '/m-map.png', fullPage: true });
+    await mp.goto(BASE + '#/topic/g7'); await mp.waitForTimeout(400); await mp.screenshot({ path: SHOTS + '/m-g7.png' });
+    await mp.goto(BASE + '#/topic/g7/slides'); await mp.waitForTimeout(800); await mp.screenshot({ path: SHOTS + '/m-slides.png' });
+    await mp.goto(BASE + '#/slides/g7-s12'); await mp.waitForTimeout(1200); await mp.screenshot({ path: SHOTS + '/m-slide.png' });
   }
   console.log('errors', errs, 'bad', bad);
   console.log(fails.length ? 'FAIL\n' + fails.join('\n') : 'ALL OK');

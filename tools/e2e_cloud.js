@@ -98,6 +98,11 @@ const tryInPage = (p, fn) => p.evaluate(async fn => {
   await s.goto(BASE + "#/start/ailyq-2"); await s.waitForSelector(".locked");
   ok(true, "ailyq-2 — премиум карточкасы");
   if (SHOTS) await s.screenshot({ path: SHOTS + "/locked.png" });
+  await s.goto(BASE + "#/slides/g7-s02"); await s.waitForSelector(".card.locked");
+  ok(!(await s.$(".slide img")), "премиум слайд жабық (премиумсыз)");
+  ok(await tryInPage(s, `await F.getDoc(F.doc(db, "content", "slides-g7-s02-1"));`) === "permission-denied", "слайд бөлігін тікелей оқи алмайды");
+  await s.goto(BASE + "#/slides/g7-s01"); await s.waitForSelector(".slide img");
+  ok(true, "1-презентация тегін ашылады");
   ok(await tryInPage(s, `await F.getDocs(F.collection(db, "content"));`) === "permission-denied", "мазмұнды оқи алмайды");
   ok(await tryInPage(s, `await F.updateDoc(F.doc(db, "users", uid), { role: "teacher" });`) === "permission-denied", "өзіне мұғалім рөлін қоя алмайды");
   ok(await tryInPage(s, `await F.updateDoc(F.doc(db, "users", uid), { premiumUntil: F.Timestamp.fromMillis(Date.now() + 9e9) });`) === "permission-denied", "өзіне премиум қоя алмайды");
@@ -136,6 +141,15 @@ const tryInPage = (p, fn) => p.evaluate(async fn => {
   await s.goto(BASE + "#/test/topic/g7-5-5"); await s.waitForSelector(".q-card");
   const qs5 = await s.evaluate(() => window.GEO_TOPICS[0].sections[4].tests[4].questions); const r5 = await answerAll(s, qs5);
   ok(/^(\d+)\/\1$/.test(r5), `7 сынып, 5-бөлім, теңіз ағыстары (премиум тақырыптық): ${r5}`);
+  for (const sid of ["g7-s02", "g7-s08"]) {
+    const want = await s.evaluate(id => window.GEO_SLIDES.g7.find(x => x.id === id).pages, sid);
+    await s.goto(BASE + `#/slides/${sid}`); await s.waitForSelector(".slide img", { timeout: 30000 });
+    await s.$$eval(".slide img", xs => xs.forEach(i => { i.loading = "eager"; }));
+    await s.waitForFunction(() => [...document.querySelectorAll(".slide img")].every(i => i.complete));
+    const got = await s.$$eval(".slide img", xs => xs.filter(i => i.naturalWidth > 0).length);
+    ok(got === want, `премиум слайд ${sid}: ${got}/${want} бет Firestore-дан`);
+  }
+  if (SHOTS) await s.screenshot({ path: SHOTS + "/slides-prem.png" });
   await s.goto(BASE + "#/rating"); await s.waitForSelector(".row.me");
   ok(/Айгерім/.test(await s.textContent(".row.me")), "рейтингте өзі белгіленген");
   if (SHOTS) await s.screenshot({ path: SHOTS + "/rating.png", fullPage: true });

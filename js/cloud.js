@@ -173,9 +173,16 @@ if (!CFG.firebase) {
     },
 
     // Премиум мазмұн (оқуға рұқсат: премиум оқушы немесе мұғалім)
-    async loadPremium() {
-      const snap = await F.getDocs(F.collection(fs, "content"));
-      return snap.docs.map(d => d.data());
+    async loadPremium() {   // тек тапсырмалар; слайдтар — қажет кезде (loadSlides)
+      const q = F.query(F.collection(fs, "content"), F.where("kind", "in", ["mock", "topic", "mini"]));
+      return (await F.getDocs(q)).docs.map(d => d.data());
+    },
+    // Премиум слайд жинағы: бөліктерді оқып, беттерді blob-URL етеміз
+    async loadSlides(deck, chunks) {
+      const docs = await Promise.all(Array.from({ length: chunks }, (_, k) => F.getDoc(F.doc(fs, "content", `slides-${deck}-${k + 1}`))));
+      if (docs.some(d => !d.exists())) throw new Error("Слайдтар әлі жүктелмеген (мұғалім кабинетінен premium.json-ды жүктеу керек).");
+      const pages = docs.flatMap(d => d.data().pages);
+      return Promise.all(pages.map(async u => URL.createObjectURL(await (await fetch(u)).blob())));
     },
 
     async ratingTop(m = month(), n = 50) {
@@ -198,11 +205,19 @@ if (!CFG.firebase) {
       const res = await FN.httpsCallable(fns, "resetStudentPassword")({ uid });
       return res.data;
     },
-    async uploadContent(items) {
-      for (let i = 0; i < items.length; i += 400) {
-        const b = F.writeBatch(fs);
-        items.slice(i, i + 400).forEach(it => b.set(F.doc(fs, "content", it.id), { ...it, uploadedAt: F.serverTimestamp() }));
+    // Пакет: ≤400 құжат және ≤~8 МБ (Firestore сұранысы ≤10 МБ; слайд бөліктері ~0,7 МБ)
+    async uploadContent(items, onProgress) {
+      let i = 0;
+      while (i < items.length) {
+        const b = F.writeBatch(fs); let n = 0, size = 0;
+        while (i < items.length && n < 400) {
+          const len = JSON.stringify(items[i]).length;
+          if (n && size + len > 8e6) break;
+          b.set(F.doc(fs, "content", items[i].id), { ...items[i], uploadedAt: F.serverTimestamp() });
+          n++; size += len; i++;
+        }
         await b.commit();
+        if (onProgress) onProgress(i, items.length);
       }
     },
   };

@@ -43,10 +43,13 @@ const head = "// АВТОМАТТЫ ЖАСАЛҒАН: tools/build_public.js (д�
 fs.writeFileSync(path.join(ROOT, "js/data/ailyq.js"), head + "window.GEO_MOCKS = (window.GEO_MOCKS || []).concat(" + JSON.stringify(mocks) + ");\n");
 fs.writeFileSync(path.join(ROOT, "js/data/topics.js"), head + "window.GEO_TOPICS = " + JSON.stringify(topics) + ";\n");
 fs.writeFileSync(path.join(ROOT, "js/data/mini.js"), head + "window.GEO_MINI = " + JSON.stringify(minis) + ";\n");
-fs.writeFileSync(C("premium.json"), JSON.stringify({ built: new Date().toISOString(), items: premium }));
+// Слайдтардың премиум бөліктері (tools/slides/build.py жасайды)
+const slideItems = fs.existsSync(C("slides-premium.json")) ? JSON.parse(fs.readFileSync(C("slides-premium.json"), "utf8")).items : [];
+fs.writeFileSync(C("premium.json"), JSON.stringify({ built: new Date().toISOString(), items: premium.concat(slideItems) }));
 const cnt = (arr, f) => arr.filter(f).length;
 console.log(`Айлық тесттер: ${cnt(mocks, x => !x.locked)} тегін, ${cnt(mocks, x => x.locked)} премиум`);
 console.log(`Мини: ${minis.reduce((s, t) => s + cnt(t.tasks, x => !x.locked), 0)} тегін, ${minis.reduce((s, t) => s + cnt(t.tasks, x => x.locked), 0)} премиум`);
 const tt = topics.flatMap(t => (t.sections ? t.sections.flatMap(s => s.tests) : t.tests));
 console.log(`Тақырыптық: ${cnt(tt, x => !x.locked)} тегін, ${cnt(tt, x => x.locked)} премиум`);
-console.log(`content/premium.json: ${premium.length} тапсырма, ${(fs.statSync(C("premium.json")).size / 1024).toFixed(0)} KB`);
+console.log(`Слайдтар: ${slideItems.length} премиум бөлік`);
+console.log(`content/premium.json: ${premium.length} тапсырма + ${slideItems.length} слайд бөлігі, ${(fs.statSync(C("premium.json")).size / 1024).toFixed(0)} KB`);

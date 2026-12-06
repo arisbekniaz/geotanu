@@ -36,6 +36,16 @@ python3 -E tools/grade/build.py 7 content/sources/g7 . && node tools/build_publi
 Формат: қалың «N-тақырып: …» → тест; сұрақ + A)–D); тақырып соңында жауап кестесі (нөмір / әріп). «1,2.» ашық сұрақтар
 автотексерілмейді — қосылмайды (есепте саны). Әр бөлімнің 1-тесті тегін (`free.json` → `topicFirstN`).
 
+## Слайдтар (сынып → «Слайдтар» папкасы, маршрут `#/topic/g7/slides`, `#/slides/g7-s01`)
+Мұғалімнің PDF презентациялары → WebP беттер `content/slides/g<N>/sNN/` (git-ке кірмейді).
+```bash
+python3 -E tools/slides/build.py 8 "<PDF папкасы>" && node tools/build_public.js   # файл аты «N. ….pdf»; атаулар — TITLES
+```
+Жария репода тек мұқабалар + әр сыныптың тегін жинағы (`free.json` → `slidesFirstN`). Премиум жинақтар —
+`content/slides-premium.json` → `premium.json`-ға қосылады, Firestore `content/slides-<id>-<k>` (kind "slides", ≤700 KB
+бөлік), ашқанда ғана оқылады (`cloud.loadSlides`); `loadPremium` слайдтарды жүктемейді. Мұғалімге: кабинеттен
+premium.json-ды қайта жүктеу керек. Әр презентацияны контакт-парақпен көзбен қара (бөтен логотип/су белгісі жоқ па).
+
 ## «Тақырыптық тесттер» (`content/topical.js`, маршрут `#/topics`)
 Дереккөз — мұғалімнің «Бөлім тесттер жобам» файлдары (18 бөлім), `content/sources/topical/t01…t18.docx`
 (7-файл — «7. КАРТОГРАФИЯ — онлайнға.docx»: түпнұсқада жауап белгіленбеген). Тақырып тізімі — `tools/topical/build.py` → `TOPICS`.
